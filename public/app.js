@@ -1,7 +1,7 @@
 import { REGIONS, CATS } from './regions.js';
 import { AREAS, ICON, MOON, SCENE } from './art.js';
 import { call } from './bridge.js';
-import { showMap, setPins } from './kakaomap.js';
+import { showMap, setPins, showPlaces, searchPlaces } from './kakaomap.js';
 import { buildDay, candidates, splitBudget, estimate, distanceKm } from './plan.js';
 
 const $app = document.getElementById('app'), $sheet = document.getElementById('sheet'), $live = document.getElementById('live');
@@ -34,13 +34,13 @@ const fresh = () => ({ step: 'region', region: 'jeonju', stay: 2, near: 'iksan',
 let st = fresh();
 try {
   const old = JSON.parse(localStorage.getItem(KEY));
-  if (old && REGIONS[old.region] && REGIONS[old.near] && (STEPS.includes(old.step) || old.step === 'map')) st = { ...st, ...old };
+  if (old && REGIONS[old.region] && REGIONS[old.near] && (STEPS.includes(old.step) || ['map', 'food'].includes(old.step))) st = { ...st, ...old };
   if (!st.plan && !['region', 'days'].includes(st.step)) st.step = 'taste';
 } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
 let config = { kakaoKey: '', hasDataKey: false };
 const spotsBy = {}, benefitBy = {};
-let ui = { leg: 0, mode: null, real: null, focus: false, here: null, ticket: 0 };
+let ui = { leg: 0, mode: null, real: null, focus: false, here: null, ticket: 0, food: null };
 
 const regionOfDay = (d) => (d === 2 ? st.near : st.region);
 const set = (patch, focus) => { Object.assign(st, patch); save(); draw(focus); };
@@ -50,13 +50,17 @@ async function loadSpots(region) {
   if (!spotsBy[region]) spotsBy[region] = await call(`/api/spots?region=${region}`);
   return spotsBy[region];
 }
+// 찾은 가게들이 상품권 목록에 있는지 한 번에 확인한다.
+async function askBenefits(region, places) {
+  const r = await call(`/api/benefits?region=${region}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ places: places.map(({ id, name, addr }) => ({ id, name, addr })) }) });
+  r.items.forEach((i) => { benefitBy[i.id] = { ...i, asOf: r.asOf, ready: r.ready }; });
+}
 async function loadBenefits() {
   const groups = {};
   st.plan.forEach((day, d) => day.forEach(({ spot }) => { if (!benefitBy[spot.id] && !spot.custom) (groups[regionOfDay(d)] ||= []).push({ id: spot.id, name: spot.name, addr: spot.addr }); }));
   for (const [region, places] of Object.entries(groups)) {
     try {
-      const r = await call(`/api/benefits?region=${region}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ places }) });
-      r.items.forEach((i) => { benefitBy[i.id] = { ...i, asOf: r.asOf, ready: r.ready }; });
+      await askBenefits(region, places);
     } catch {}
   }
   if (st.step === 'plan' || st.step === 'spend') draw();
@@ -168,7 +172,7 @@ function planView() {
           h('span', { class: `cash${n ? ' like' : ''}` }, `예산 ${won(cashFor(x.cat))}${n ? `, 내 취향 ${n}번` : ''}`), h('span', { class: 'row' }, benefitTag(x.spot.id))),
         h('button', { class: 'small', 'data-w': i, 'aria-label': `${x.spot.name} 바꾸기`, onclick: () => swap(i) }, '바꾸기'));
     })) : h('p', {}, '이날 일정이 비어 있어요. 장소를 추가해 보세요.'),
-    h('button', { class: 'small', onclick: addSheet }, '가고 싶은 곳 직접 추가'),
+    h('div', { class: 'two' }, h('button', { class: 'small', onclick: () => openFood() }, '맛집 찾기'), h('button', { class: 'small', onclick: addSheet }, '직접 추가')),
     h('div', { class: 'sum' }, h('span', {}, '이날 한 사람 예산'), h('strong', {}, won(st.budget))),
     sourceLine(),
     h('div', { class: 'end' }, h('button', { class: 'go line', disabled: !stops.length, onclick: () => { ui.leg = 0; ui.mode = null; ui.focus = false; goStep('map'); } }, '지도와 이동'), h('button', { class: 'go', onclick: () => goStep('spend') }, '어디에 쓸지 보기')))];
@@ -203,23 +207,35 @@ function openSheet(title, ...kids) {
 $sheet.addEventListener('click', (e) => { if (e.target === $sheet) $sheet.close(); });
 $sheet.addEventListener('close', () => { if (sheetBack) document.querySelector(sheetBack)?.focus(); sheetBack = null; });
 
-const kakaoPoint = (p) => `${encodeURIComponent(p.name.replace(/[,/]/g, ' '))},${p.lat},${p.lng}`;
-const kakaoPlace = (p) => (p.lat ? `https://map.kakao.com/link/map/${kakaoPoint(p)}` : `https://map.kakao.com/link/search/${encodeURIComponent(p.name)}`);
-const out = (href, text) => h('a', { class: 'small', href, target: '_blank', rel: 'noopener' }, text);
-
 function benefitText(b) {
   if (!b) return ['확인이 필요해요', '확인이 필요해요'];
   const o = b.onnuri, kinds = [o.paper && '지류', o.digital && '디지털'].filter(Boolean).join('·');
   return [o.state === 'yes' ? `가맹점 목록에 있어요${kinds ? ` (${kinds})` : ''}` : o.state === 'market' ? `이 시장 가맹점 ${o.count.toLocaleString()}곳` : '확인이 필요해요', b.local.state === 'yes' ? '가맹점 목록에 있어요' : '확인이 필요해요'];
 }
-function stopSheet(i) {
-  const day = st.plan[st.day], x = day[i], p = x.spot, b = benefitBy[p.id], [on, lo] = benefitText(b);
-  openSheet(p.name,
+// 장소 정보. 일정에 있는 곳과 새로 찾은 곳이 함께 쓴다.
+function placeInfo(p) {
+  const [on, lo] = benefitText(benefitBy[p.id]), region = regionOfDay(st.day);
+  const more = h('div', { class: 'facts' });
+  if (/^\d+$/.test(p.id) && ['eat', 'rest'].includes(p.cat)) {
+    more.append(h('p', { class: 'soft' }, '메뉴를 찾는 중'));
+    call(`/api/food?region=${region}&id=${p.id}`).then((d) => {
+      const rows = [['대표 메뉴', d.menu], ['다른 메뉴', d.more], ['여는 시간', d.open], ['쉬는 날', d.rest], ['주차', d.parking]].filter(([, v]) => v);
+      more.replaceChildren(...(rows.length ? [...rows.map(([k, v]) => h('p', {}, h('b', {}, k), h('span', {}, v))), h('p', { class: 'src' }, '메뉴와 시간: 한국관광공사. 가기 전에 전화로 확인해 주세요.')] : [h('p', { class: 'soft' }, '등록된 메뉴 정보가 없어요')]));
+    }).catch(() => more.replaceChildren(h('p', { class: 'soft' }, '메뉴 정보를 받지 못했어요')));
+  }
+  return [
     p.image && h('img', { class: 'hero', src: p.image, alt: `${p.name} 사진`, referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }),
-    p.addr && h('p', {}, p.addr), p.tel && h('p', {}, p.tel),
+    p.kind && h('p', { class: 'soft' }, p.kind), p.addr && h('p', {}, p.addr), p.tel && h('p', {}, /^[\d-]{7,}$/.test(p.tel) ? h('a', { href: `tel:${p.tel}` }, p.tel) : p.tel), more,
     h('div', { class: 'two' }, h('div', { class: 'note' }, h('span', {}, '온누리상품권'), h('strong', {}, on)), h('div', { class: 'note' }, h('span', {}, '지역화폐'), h('strong', {}, lo))),
-    h('p', { class: 'soft' }, '가맹점은 바뀔 수 있으니 결제 전에 가게에 확인해 주세요.'),
-    h('div', { class: 'row' }, out(kakaoPlace(p), '카카오맵에서 보기'), i > 0 && h('button', { class: 'small', onclick: () => move(i, -1) }, '앞으로'), i < day.length - 1 && h('button', { class: 'small', onclick: () => move(i, 1) }, '뒤로'),
+    h('p', { class: 'soft' }, '가맹점은 바뀔 수 있으니 결제 전에 가게에 확인해 주세요.')];
+}
+function stopSheet(i) {
+  const day = st.plan[st.day], x = day[i], p = x.spot, food = ['eat', 'rest'].includes(x.cat), kind = x.cat === 'rest' ? 'CE7' : 'FD6';
+  const around = String(p.lat ? i : Math.max(-1, day.findIndex((y) => y.spot.lat)));
+  openSheet(p.name, placeInfo(p),
+    food && h('button', { class: 'go line', onclick: () => openFood({ kind, base: around, fix: i }) }, x.cat === 'rest' ? '근처 카페에서 고르기' : '근처 맛집에서 고르기'),
+    h('div', { class: 'row' }, p.lat ? h('button', { class: 'small', onclick: () => { ui.show = i; ui.real = null; $sheet.close(); goStep('map'); } }, '지도에서 보기') : config.kakaoKey && h('button', { class: 'small', onclick: () => openFood({ q: p.name, kind: '', base: 'area', fix: i }) }, '지도에서 찾기'),
+      !food && p.lat && h('button', { class: 'small', onclick: () => openFood({ base: String(i) }) }, '근처 맛집'), i > 0 && h('button', { class: 'small', onclick: () => move(i, -1) }, '앞으로'), i < day.length - 1 && h('button', { class: 'small', onclick: () => move(i, 1) }, '뒤로'),
       h('button', { class: 'small', onclick: () => { day.splice(i, 1); sheetBack = null; $sheet.close(); save(); draw(); say(`뺐어요: ${p.name}`); } }, '일정에서 빼기')));
 }
 async function addSheet() {
@@ -239,9 +255,99 @@ async function addSheet() {
     cats.replaceChildren(...Object.entries(CATS).map(([k, c]) => h('button', { class: 'small', 'aria-pressed': String(k === cat), onclick: () => { cat = k; fill(); } }, c.name)));
     const found = (q ? spots.filter((x) => x.name.includes(q) && !used.has(x.id)) : candidates(spots, cat, { used, featured: REGIONS[region].featured })).slice(0, 20);
     list.replaceChildren(...found.map((x) => h('button', { class: 'found', onclick: () => add(x) }, x.name, h('small', {}, `${CATS[x.cat].name}${x.addr ? `, ${x.addr}` : ''}`))));
-    if (q) list.append(h('button', { class: 'found', onclick: () => add({ id: `my-${Date.now()}`, cat, name: q, addr: '', lat: null, lng: null, tel: '', image: '', custom: true }) }, `"${q}" 그대로 추가`, h('small', {}, `${CATS[cat].name}(으)로 넣어요. 위치는 카카오맵 검색으로 안내해요`)));
+    if (q && config.kakaoKey) list.append(h('button', { class: 'found', onclick: () => openFood({ q, kind: '', base: 'area' }) }, `카카오맵에서 "${q}" 찾기`, h('small', {}, '앱 안에서 위치와 전화번호를 찾아요')));
+    if (q) list.append(h('button', { class: 'found', onclick: () => add({ id: `my-${Date.now()}`, cat, name: q, addr: '', lat: null, lng: null, tel: '', image: '', custom: true }) }, `"${q}" 그대로 추가`, h('small', {}, `${CATS[cat].name}(으)로 넣어요. 위치는 나중에 지도에서 찾을 수 있어요`)));
   };
   openSheet('가고 싶은 곳 추가', input, cats, list); fill();
+}
+
+// ---------- 맛집 찾기 ----------
+// 관광공사 자료(사진, 메뉴)와 카카오 장소 검색(위치, 전화)을 한 화면에서 보여 준다.
+const KINDS = { FD6: '맛집', CE7: '카페', '': '모두' };
+const CAT_OF = { FD6: 'eat', CE7: 'rest', AT4: 'see', CT1: 'act', MT1: 'shop' };
+function openFood({ q = '', kind = 'FD6', base, fix = null } = {}) {
+  const at = st.plan[st.day].findIndex((x) => x.spot.lat), from = st.step === 'food' ? ui.food?.back || 'plan' : st.step;
+  ui.food = { q, kind, base: base ?? (ui.here ? 'here' : String(at)), fix, back: from, list: [], more: false, page: 1, state: 'new', focus: null };
+  sheetBack = null; if ($sheet.open) $sheet.close();
+  goStep('food');
+}
+function foodBase(f) {
+  const r = REGIONS[regionOfDay(st.day)], spot = f.base === 'here' ? ui.here : st.plan[st.day][Number(f.base)]?.spot;
+  return spot?.lat ? { ...spot, near: true } : { name: `${r.name} 전체`, lat: r.center[0], lng: r.center[1], near: false };
+}
+const fromKakao = (x, cat) => ({ id: `k-${x.id}`, cat: CAT_OF[x.category_group_code] || cat, name: x.place_name, addr: x.road_address_name || x.address_name || '', lat: Number(x.y), lng: Number(x.x), tel: x.phone || '', image: '', kind: String(x.category_name || '').split(' > ').slice(1).join(', ') });
+async function runFood(page = 1) {
+  const f = ui.food, region = regionOfDay(st.day), base = foodBase(f), r = REGIONS[region], here = () => ui.food === f && st.step === 'food';
+  f.state = 'busy'; f.note = ''; f.focus = null; f.page = page;
+  if (page === 1) { f.list = []; f.more = false; }
+  const { spots } = await loadSpots(region).catch(() => ({ spots: [] }));
+  if (page === 1) {
+    const cats = f.kind === 'FD6' ? ['eat'] : f.kind === 'CE7' ? ['rest'] : Object.keys(CATS), word = f.q.replace(/\s/g, '');
+    f.tour = spots.filter((x) => cats.includes(x.cat) && x.name.replace(/\s/g, '').includes(word)).map((x) => ({ x, d: x.lat ? distanceKm(base, x) : 99 })).filter(({ d }) => !base.near || d < 3 || d === 99).sort((a, b) => a.d - b.d).slice(0, 5).map(({ x }) => x);
+  }
+  if (config.kakaoKey) {
+    if (!f.q && !f.kind) f.note = '찾을 이름을 적어 주세요.';
+    else try {
+      const got = await searchPlaces({ key: config.kakaoKey, q: f.q && !base.near && !f.q.includes(r.name) ? `${r.name} ${f.q}` : f.q, group: f.kind, center: [base.lat, base.lng], radius: base.near ? (f.q ? 5000 : 1500) : 20000, near: base.near, page, permit: async () => (await call('/api/search-permit', { method: 'POST' })).ok });
+      const cat = f.fix !== null ? st.plan[st.day][f.fix]?.cat || 'see' : 'see';
+      f.list.push(...got.items.map((x) => fromKakao(x, cat)).filter((x) => x.lat && !f.list.some((y) => y.id === x.id)));
+      f.more = got.more && page < 3;
+    } catch (e) {
+      f.note = e.message === 'LIMIT' ? '오늘 카카오 장소 검색 횟수를 다 썼어요. 내일 다시 열려요.' : `카카오 장소 검색을 열지 못했어요. 카카오 개발자사이트에서 카카오맵 사용 설정이 ON인지, JavaScript SDK 도메인에 ${location.origin} 이 있는지 확인해 주세요.`;
+    }
+  } else f.note = '카카오맵 키를 넣으면 이 화면에서 주변 가게를 모두 찾고 지도로 볼 수 있어요.';
+  // 같은 가게가 두 번 나오지 않게 관광공사 쪽만 남긴다.
+  const names = new Set(f.tour.map((x) => x.name.replace(/\s/g, '')));
+  f.list = f.list.filter((x) => !names.has(x.name.replace(/\s/g, '')));
+  f.state = 'done';
+  if (!here()) return;
+  draw(); say(`${f.tour.length + f.list.length}곳을 찾았어요`);
+  const ask = [...f.tour, ...f.list].filter((x) => !benefitBy[x.id]).slice(0, 40);
+  if (ask.length) try { await askBenefits(region, ask); if (here() && ask.some((x) => benefitTag(x.id).length)) draw(); } catch {}
+}
+function foodSheet(p) {
+  const f = ui.food, day = st.plan[st.day], old = f.fix !== null && day[f.fix], has = usedIds().has(p.id);
+  const done = (text, i) => { sheetBack = null; $sheet.close(); goStep('plan'); $app.querySelector(`[data-i="${i}"]`)?.focus(); say(text); loadBenefits(); };
+  const { near, ...base } = foodBase(f);
+  openSheet(p.name, near && p.lat && h('p', {}, h('b', {}, `${base.name}에서 약 ${kmText(distanceKm(base, p))}`)), placeInfo(p),
+    has ? h('p', { class: 'note' }, '이미 일정에 있어요') : [
+      old && h('button', { class: 'go', onclick: () => { old.spot = p; done(`바꿨어요: ${p.name}`, f.fix); } }, `${old.spot.name} 대신 여기로`),
+      h('button', { class: old ? 'go line' : 'go', onclick: () => {
+        const hour = Math.min(22, Number((day.at(-1)?.time || '08:00').slice(0, 2)) + 2);
+        day.push({ cat: p.cat, time: `${String(hour).padStart(2, '0')}:00`, spot: p }); done(`추가했어요: ${p.name}`, day.length - 1);
+      } }, '일정에 추가')],
+    config.kakaoKey && p.lat && h('button', { class: 'small', onclick: () => { f.focus = p; $sheet.close(); draw(); window.scrollTo(0, 0); } }, '지도에서 보기'));
+}
+async function foodMap(f, places) {
+  try {
+    const b = foodBase(f);
+    await showPlaces({ box: () => (st.step === 'food' ? document.getElementById('realmap') : null), key: config.kakaoKey, center: [b.lat, b.lng], permit: async () => (await call('/api/map-permit', { method: 'POST' })).ok, places, base: b.near ? b : null, open: foodSheet, focus: f.focus });
+  } catch { document.getElementById('realmap')?.replaceChildren(h('p', { style: 'padding:20px' }, '지도를 열지 못했어요. 목록은 그대로 볼 수 있어요.')); }
+}
+function foodView() {
+  const f = ui.food ||= { q: '', kind: 'FD6', base: String(st.plan[st.day].findIndex((x) => x.spot.lat)), fix: null, back: 'plan', list: [], page: 1, state: 'new' };
+  if (f.state === 'new') { f.tour = []; f.state = 'busy'; setTimeout(runFood); }
+  const base = foodBase(f), all = [...f.tour, ...f.list], sample = spotsBy[regionOfDay(st.day)]?.source === 'sample';
+  const again = (patch, focus) => { Object.assign(f, patch, { state: 'new' }); draw(focus); };
+  const input = h('input', { type: 'search', 'aria-label': '가게나 음식 이름', placeholder: '예: 콩나물국밥', maxlength: 40, value: f.q });
+  const card = (x, i) => h('li', {}, h('button', { class: 'shop', onclick: () => foodSheet(x) }, picture({ cat: x.cat, spot: x }, 34),
+    h('span', { class: 'what' }, h('strong', {}, `${i + 1}. ${x.name}`), h('span', { class: 'when' }, [base.near && x.lat && kmText(distanceKm(base, x)), x.kind || CATS[x.cat].name].filter(Boolean).join(', ')), x.addr && h('span', { class: 'when' }, x.addr), h('span', { class: 'row' }, benefitTag(x.id)))));
+  const showMapBox = config.kakaoKey && all.some((x) => x.lat);
+  if (showMapBox) setTimeout(() => foodMap(f, all));
+  return [top(f.kind === 'CE7' ? '카페 찾기' : f.kind ? '맛집 찾기' : '장소 찾기', () => goStep(f.back)), h('main', { class: 'body' },
+    h('form', { class: 'find', onsubmit: (e) => { e.preventDefault(); input.blur(); again({ q: input.value.trim() }); } }, input, h('button', { class: 'small dark' }, '찾기')),
+    h('div', { class: 'mode' }, Object.entries(KINDS).map(([k, name]) => h('button', { class: 'small', 'data-f': k || 'all', 'aria-pressed': String(k === f.kind), onclick: () => again({ kind: k, q: input.value.trim() }, `[data-f=${k || 'all'}]`) }, name))),
+    h('label', { class: 'field' }, '어디 근처', h('select', { onchange: (e) => {
+      if (e.target.value !== 'here' || ui.here) return again({ base: e.target.value, q: input.value.trim() });
+      locate(e, () => again({ base: 'here' }));
+    } }, st.plan[st.day].map((x, i) => x.spot.lat && h('option', { value: i, selected: f.base === String(i) }, x.spot.name)), h('option', { value: 'here', selected: f.base === 'here' }, '지금 내 위치'), h('option', { value: 'area', selected: !base.near }, base.near ? `${REGIONS[regionOfDay(st.day)].name} 전체` : base.name))),
+    showMapBox && h('div', { class: 'map', id: 'realmap' }, h('p', {}, '지도를 여는 중')),
+    f.state !== 'done' && h('p', { role: 'status' }, '찾는 중'),
+    f.note && h('p', { class: 'note warn', role: 'status' }, f.note),
+    f.tour.length > 0 && [h('h2', {}, sample ? '예시 장소' : '관광공사가 소개한 곳'), h('ol', { class: 'shops' }, f.tour.map(card))],
+    f.list.length > 0 && [h('h2', {}, '카카오맵에서 찾은 곳'), h('ol', { class: 'shops' }, f.list.map((x, i) => card(x, i + f.tour.length)))],
+    f.state === 'done' && !all.length && !f.note && h('p', {}, '찾은 곳이 없어요. 다른 이름이나 넓은 곳으로 찾아보세요.'),
+    f.more && h('button', { class: 'small', onclick: (e) => { e.currentTarget.disabled = true; runFood(f.page + 1); } }, '더 보기'))];
 }
 
 // ---------- 5. 지도와 이동 ----------
@@ -277,24 +383,18 @@ async function realMap(stops, leg) {
   try {
     await showMap({
       box: () => (st.step === 'map' ? document.getElementById('realmap') : null), key: config.kakaoKey, center: REGIONS[regionOfDay(st.day)].center,
-      permit: async () => (await call('/api/map-permit', { method: 'POST' })).ok, stops, here: ui.here, leg, focusLeg: ui.focus, link: kakaoPlace,
+      permit: async () => (await call('/api/map-permit', { method: 'POST' })).ok, stops, here: ui.here, leg, focusLeg: ui.focus, open: stopSheet, show: ui.show,
     });
-    if (pins.length) setPins(pins, kakaoPlace, leg); else setPins([]);
+    ui.show = null;
+    if (pins.length) setPins(pins, leg); else setPins([]);
   } catch (e) {
     if (st.step !== 'map' || !ui.real) return;
     ui.real = false;
-    ui.mapNote = e.message === 'LIMIT' ? '오늘 실제 지도를 볼 수 있는 횟수를 다 써서 그림 지도로 보여 드려요. 길 안내는 카카오맵 버튼으로 계속 쓸 수 있어요.' : `카카오맵을 열지 못했어요. 카카오 개발자사이트에서 카카오맵 사용 설정이 ON인지, JavaScript SDK 도메인에 ${location.origin} 이 있는지 확인해 주세요.`;
+    ui.mapNote = e.message === 'LIMIT' ? '오늘 실제 지도를 볼 수 있는 횟수를 다 써서 그림 지도로 보여 드려요. 내일 다시 열려요.' : `카카오맵을 열지 못했어요. 카카오 개발자사이트에서 카카오맵 사용 설정이 ON인지, JavaScript SDK 도메인에 ${location.origin} 이 있는지 확인해 주세요.`;
     draw();
   }
 }
-const showPins = (list) => { pins = list; if (ui.real) setPins(pins, kakaoPlace, legs()[ui.leg] || legs()[0]); };
-// 하루 일정을 카카오맵 길찾기 하나로 연다. 경유지는 5개까지 넣을 수 있다.
-function wholeDay(stops) {
-  const p = [ui.here, ...stops.map((x) => x.spot)].filter((x) => x?.lat);
-  if (p.length < 3 || p.length > 7) return null;
-  const far = p.slice(1).some((x, i) => distanceKm(p[i], x) > 1.5);
-  return out(`https://map.kakao.com/link/by/${far ? 'car' : 'walk'}/${p.map(kakaoPoint).join('/')}`, `하루 코스 한 번에 길 안내 (${far ? '자동차' : '도보'})`);
-}
+const showPins = (list) => { pins = list; if (ui.real) setPins(pins, legs()[ui.leg] || legs()[0]); };
 const kmText = (km) => (km < 1 ? `${Math.round(km * 100) * 10}m` : `${km.toFixed(1)}km`);
 
 const minText = (m) => (m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`);
@@ -315,50 +415,51 @@ function mapView() {
   return [top('지도와 이동', () => goStep('plan')), dayTabs(), h('main', { class: 'body' },
     config.kakaoKey && h('div', { class: 'mode' }, press(!ui.real, '그림 지도', () => { ui.real = false; draw(); }, 'small'), press(ui.real, '실제 지도', () => { ui.real = true; ui.mapNote = ''; draw(); }, 'small')),
     ui.mapNote && h('p', { class: 'note warn', role: 'status' }, ui.mapNote),
-    box, h('p', { class: 'soft' }, ui.real ? '번호를 누르면 장소가 보여요. 선은 순서를 나타내며 실제 길은 아니에요.' : '그림 지도는 순서를 보는 용도예요. 거리와 길은 카카오맵에서 확인해 주세요.'),
-    ui.real && ui.focus && h('button', { class: 'small', onclick: () => { ui.focus = false; draw(); } }, '하루 전체 보기'), wholeDay(stops),
-    h('button', { class: 'small', onclick: locate }, ui.here ? '내 위치 다시 찾기' : '지금 내 위치에서 출발하기'),
+    box, h('p', { class: 'soft' }, ui.real ? '번호를 누르면 장소가 보여요. 선은 순서를 나타내며 실제 길은 아니에요.' : '그림 지도는 순서를 보는 용도예요. 거리는 아래 구간별 이동 방법에서 확인해요.'),
+    ui.real && ui.focus && h('button', { class: 'small', onclick: () => { ui.focus = false; draw(); } }, '하루 전체 보기'), h('button', { class: 'small', onclick: () => openFood() }, '근처 맛집 찾기'),
+    h('button', { class: 'small', onclick: (e) => locate(e) }, ui.here ? '내 위치 다시 찾기' : '지금 내 위치에서 출발하기'),
     leg && [h('h2', {}, '구간별 이동 방법'),
       h('div', { class: 'row' }, list.map((l, i) => h('button', { class: 'small', 'data-l': i, 'aria-pressed': String(l === leg), style: 'white-space:normal;text-align:left', onclick: () => { ui.leg = i; ui.mode = null; ui.focus = true; draw(`[data-l="${i}"]`); } }, `${l.from.name} → ${l.to.name}`))),
       h('div', { class: 'mode' }, Object.entries(MODES).map(([k, name]) => h('button', { class: 'small', 'data-m': k, 'aria-pressed': String(k === ui.mode), onclick: () => { ui.mode = k; draw(`[data-m=${k}]`); } }, name))), panel],
     h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => goStep('spend') }, '어디에 쓸지 보기')))];
 }
-function locate(e) {
-  const b = e.currentTarget;
+function locate(e, then) {
+  const b = e.currentTarget, again = () => { if (['map', 'food'].includes(st.step)) draw(); };
   if (!navigator.geolocation) return alertBox('이 브라우저에서는 위치를 찾을 수 없어요');
-  b.disabled = true; b.textContent = '위치를 찾는 중';
-  navigator.geolocation.getCurrentPosition((p) => { ui.here = { name: '내 위치', lat: p.coords.latitude, lng: p.coords.longitude }; ui.leg = 0; ui.mode = null; ui.focus = false; if (st.step === 'map') draw(); say('내 위치를 찾았어요'); },
-    (err) => { if (st.step === 'map') draw(); alertBox(err.code === 1 ? '위치 사용을 허용해 주세요. 휴대폰에서는 https 주소로 열어야 해요.' : '위치를 찾지 못했어요. 잠시 뒤 다시 해 주세요.'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+  b.disabled = true; if (!then) b.textContent = '위치를 찾는 중';
+  navigator.geolocation.getCurrentPosition((p) => { ui.here = { name: '내 위치', lat: p.coords.latitude, lng: p.coords.longitude }; ui.leg = 0; ui.mode = null; ui.focus = false; if (then) then(); else again(); say('내 위치를 찾았어요'); },
+    (err) => { again(); alertBox(err.code === 1 ? '위치 사용을 허용해 주세요. 휴대폰에서는 https 주소로 열어야 해요.' : '위치를 찾지 못했어요. 잠시 뒤 다시 해 주세요.'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
 }
 async function legPanel(panel, { from, to }, mode) {
   const ticket = ++ui.ticket, stale = () => ticket !== ui.ticket || !panel.isConnected;
   const put = (...k) => panel.replaceChildren(...k.flat().filter(Boolean));
-  if (!from.lat || !to.lat) return put(h('p', {}, '위치 정보가 없는 장소예요. 카카오맵에서 찾아 길 안내를 받아 주세요.'), out(kakaoPlace(to), `${to.name} 찾기`));
-  const by = { walk: 'walk', bus: 'traffic', car: 'car', rental: 'car', bike: 'bicycle' }[mode];
-  const link = out(`https://map.kakao.com/link/by/${by}/${kakaoPoint(from)}/${kakaoPoint(to)}`, '카카오맵으로 길 안내');
+  if (!from.lat || !to.lat) {
+    const lost = from.lat ? to : from, i = st.plan[st.day].findIndex((x) => x.spot === lost);
+    return put(h('p', {}, `${lost.name}의 위치를 아직 몰라요.`), config.kakaoKey ? h('button', { class: 'small', onclick: () => openFood({ q: lost.name, kind: '', base: 'area', fix: i }) }, '지도에서 찾기') : h('p', { class: 'soft' }, '카카오맵 키를 넣으면 앱 안에서 위치를 찾을 수 있어요.'));
+  }
   const e = estimate(from, to, mode === 'walk' || mode === 'bike' ? mode : 'car');
   const head = h('p', {}, h('b', {}, `예상 ${minText(e.min)}`), `, 약 ${kmText(e.km)}`);
-  if (mode === 'walk') return put(head, e.km > 3 && h('p', {}, '걷기에는 멀어요. 버스나 차를 추천해요.'), link);
-  if (mode === 'bike') return put(head, st.plan && regionOfDay(st.day) === 'jeonju' && h('p', {}, '전주에는 공영자전거 꽃싱이가 있어요. 대여소와 운영 여부를 확인하고, 안전모를 꼭 써 주세요.'), link);
+  if (mode === 'walk') return put(head, e.km > 3 && h('p', {}, '걷기에는 멀어요. 버스나 차를 추천해요.'));
+  if (mode === 'bike') return put(head, st.plan && regionOfDay(st.day) === 'jeonju' && h('p', {}, '전주에는 공영자전거 꽃싱이가 있어요. 대여소와 운영 여부를 확인하고, 안전모를 꼭 써 주세요.'));
   put(mode === 'bus' ? null : head, h('p', {}, '찾는 중'));
   try {
     if (mode === 'bus') {
       const r = await call(`/api/bus?from=${from.lat.toFixed(6)},${from.lng.toFixed(6)}&to=${to.lat.toFixed(6)},${to.lng.toFixed(6)}`);
       if (stale()) return;
       showPins(r.buses.slice(0, 1).flatMap((b) => [{ ...b.onAt, label: '타는 곳', name: b.on, sub: `${b.no}번 타는 곳` }, { ...b.offAt, label: '내리는 곳', name: b.off, sub: `${b.no}번 내리는 곳` }]));
-      return put(r.buses.length ? r.buses.map((b) => h('div', {}, h('b', {}, `${b.no}번`), b.wait ? `, ${b.wait}분 뒤 도착 예정` : '', h('br'), `${b.on}(걸어서 ${b.onM}m)에서 타고 ${b.count}정거장 뒤 ${b.off}에서 내려요`)) : h('p', {}, '한 번에 가는 버스를 찾지 못했어요. 갈아타는 길은 카카오맵에서 확인해 주세요.'), link, h('p', { class: 'src' }, '버스 자료: 국토교통부 TAGO'));
+      return put(r.buses.length ? r.buses.map((b) => h('div', {}, h('b', {}, `${b.no}번`), b.wait ? `, ${b.wait}분 뒤 도착 예정` : '', h('br'), `${b.on}(걸어서 ${b.onM}m)에서 타고 ${b.count}정거장 뒤 ${b.off}에서 내려요`)) : h('p', {}, '한 번에 가는 버스를 찾지 못했어요. 택시나 자가용도 살펴보세요.'), h('p', { class: 'src' }, '버스 자료: 국토교통부 TAGO'));
     }
     if (mode === 'car') {
       const r = await call(`/api/parking?at=${to.lat.toFixed(6)},${to.lng.toFixed(6)}`);
       if (stale()) return;
       showPins(r.items.map((x) => ({ ...x, label: 'P', sub: '주차장' })));
-      return put(head, !r.ready ? h('p', {}, '주차장 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`${to.name}에서 ${kmText(p.m / 1000)}`, p.kind, p.fee, p.slots && `${p.slots}면`].filter(Boolean).join(', '))) : h('p', {}, '근처 주차장을 찾지 못했어요'), link);
+      return put(head, !r.ready ? h('p', {}, '주차장 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`${to.name}에서 ${kmText(p.m / 1000)}`, p.kind, p.fee, p.slots && `${p.slots}면`].filter(Boolean).join(', '))) : h('p', {}, '근처 주차장을 찾지 못했어요'));
     }
     const r = await call(`/api/rental?at=${from.lat.toFixed(6)},${from.lng.toFixed(6)}`);
     if (stale()) return;
     showPins(r.items.map((x) => ({ ...x, label: '렌터카', sub: '렌터카 업체' })));
-    return put(head, !r.ready ? h('p', {}, '렌터카 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`출발지에서 ${kmText(p.m / 1000)}`, p.small && `소형차 ${won(p.small)}`, p.open && p.close && `${p.open}~${p.close}`].filter(Boolean).join(', '), h('br'), /^[\d-]{7,}$/.test(p.tel) && h('a', { href: `tel:${p.tel}` }, p.tel))) : h('p', {}, '근처 업체를 찾지 못했어요'), h('p', { class: 'soft' }, '남은 차와 요금은 업체에 확인해 주세요.'), link);
-  } catch (err) { if (!stale()) put(mode === 'bus' ? null : head, h('p', {}, err.message), link); }
+    return put(head, !r.ready ? h('p', {}, '렌터카 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`출발지에서 ${kmText(p.m / 1000)}`, p.small && `소형차 ${won(p.small)}`, p.open && p.close && `${p.open}~${p.close}`].filter(Boolean).join(', '), h('br'), /^[\d-]{7,}$/.test(p.tel) && h('a', { href: `tel:${p.tel}` }, p.tel))) : h('p', {}, '근처 업체를 찾지 못했어요'), h('p', { class: 'soft' }, '남은 차와 요금은 업체에 확인해 주세요.'));
+  } catch (err) { if (!stale()) put(mode === 'bus' ? null : head, h('p', {}, err.message)); }
 }
 
 // ---------- 6. 소비 안내 ----------
@@ -386,8 +487,9 @@ function checkView() {
   const list = h('ul', { class: 'list' }, h('li', {}, '공공데이터에 하나씩 물어보고 있어요'));
   const run = async () => {
     try {
-      const { items, kakao } = await call('/api/check'), n = (v) => v.toLocaleString('ko-KR');
+      const { items, kakao, search } = await call('/api/check'), n = (v) => v.toLocaleString('ko-KR');
       list.replaceChildren(...items.map((x) => h('li', {}, h('b', {}, `${x.ok ? '연결됨' : x.optional ? '연결 안 됨 (없어도 됨)' : '연결 안 됨'}: ${x.name}`), h('br'), x.detail, h('br'), `오늘 ${n(x.used)} / ${n(x.limit)}번 사용`, x.needsData && [h('br'), x.saved ? `받아 둔 자료: ${x.saved} 기준` : '아직 자료를 받지 않았어요. npm run data 를 실행하세요'])),
+        h('li', {}, h('b', {}, '카카오 장소 검색'), h('br'), `오늘 ${n(search.day)} / ${n(search.dayLimit)}번, 이번 달 ${n(search.month)} / ${n(search.monthLimit)}번 사용`),
         h('li', {}, h('b', {}, '카카오 실제 지도'), h('br'), `오늘 ${n(kakao.day)} / ${n(kakao.dayLimit)}번, 이번 달 ${n(kakao.month)} / ${n(kakao.monthLimit)}번 사용`));
     } catch (e) { list.replaceChildren(h('li', {}, e.message)); }
   };
@@ -395,7 +497,7 @@ function checkView() {
   return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (설정 이름: DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (설정 이름: KAKAO_JS_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
 }
 
-const VIEWS = { region: regionView, days: daysView, taste: tasteView, plan: planView, map: mapView, spend: spendView };
+const VIEWS = { region: regionView, days: daysView, taste: tasteView, plan: planView, map: mapView, food: foodView, spend: spendView };
 function draw(focus) {
   ui.ticket++;
   const view = location.hash === '#check' ? checkView : VIEWS[st.step] || regionView;

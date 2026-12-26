@@ -69,3 +69,19 @@ test('실제 지도 허가: 키가 있어야 하고 한도를 넘으면 거절�
   assert.deepEqual([await ask(), await ask(), await ask()], [true, true, false]);
   process.env.KAKAO_JS_KEY = '';
 });
+test('맛집 메뉴: 목록에 있는 음식점만 묻고, 두 번째부터는 저장한 자료를 쓴다', async () => {
+  const { body: all } = await json('/api/spots?region=jeonju'), eat = all.spots.find((s) => s.cat === 'eat'), see = all.spots.find((s) => s.cat === 'see');
+  const { body } = await json(`/api/food?region=jeonju&id=${eat.id}`);
+  assert.equal(body.menu, '비빔밥'); assert.equal(body.more, '비빔밥, 육회 & 모주'); assert.equal(body.open, '10:00~20:00'); assert.equal(body.rest, '월요일');
+  const n = seen.length; await json(`/api/food?region=jeonju&id=${eat.id}`);
+  for (const id of [see.id, '999']) assert.equal((await json(`/api/food?region=jeonju&id=${id}`)).body.found, false);
+  assert.equal(seen.length, n); assert.equal((await get('/api/food?region=jeonju&id=../x')).code, 400);
+});
+test('카카오 장소 검색 허가: 키가 없으면 거절하고 지도와 따로 센다', async () => {
+  const ask = async () => (await json('/api/search-permit', { method: 'POST' })).body.ok;
+  assert.equal(await ask(), false); process.env.KAKAO_JS_KEY = 'js'; assert.equal(await ask(), true); process.env.KAKAO_JS_KEY = '';
+  assert.equal((await json('/api/check')).body.search.day, 1);
+});
+test('화면 코드에 카카오맵으로 나가는 링크가 없다', () => {
+  for (const f of ['app.js', 'kakaomap.js']) assert.ok(!/map\.kakao\.com\/link|place_url|target: '_blank'/.test(fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8')), f);
+});

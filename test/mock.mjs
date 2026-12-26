@@ -21,6 +21,7 @@ export const mock = http.createServer((req, res) => {
   if (p === '/oas/docs') return json({ paths: { '/3060079/v1/uddi:old': { get: { summary: '가맹점 현황_20250731' } }, '/3060079/v1/uddi:new': { get: { summary: '가맹점 현황_20261031' } } } });
   if (q.get('serviceKey') !== KEY) { res.writeHead(200); return res.end('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'); }
   if (p.endsWith('/areaBasedList2')) return json(tour(q));
+  if (p.endsWith('/detailIntro2')) return json(wrap(q.get('contentTypeId') === '39' ? [{ contentid: q.get('contentId'), firstmenu: '비빔밥', treatmenu: '비빔밥<br>육회 &amp; 모주', opentimefood: '10:00~20:00<br />', restdatefood: '월요일', parkingfood: '' }] : []));
   if (p.endsWith('/getCrdntPrxmtSttnList')) return json(wrap([Number(q.get('gpsLati')) > 35.82 ? { nodeid: 'S2', citycode: 35010, nodenm: '도착정류소', gpslati: 35.845, gpslong: 127.12 } : { nodeid: 'S1', citycode: 35010, nodenm: '출발정류소', gpslati: 35.815, gpslong: 127.15 }]));
   if (p.endsWith('/getSttnThrghRouteList')) return json(wrap([{ routeid: 'R1', routeno: 79 }, { routeid: `only${q.get('nodeid')}`, routeno: 5 }]));
   if (p.endsWith('/getRouteAcctoThrghSttnList')) return json(wrap(route.map(([nodeid, nodeord]) => ({ nodeid, nodeord }))));

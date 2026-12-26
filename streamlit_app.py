@@ -50,10 +50,18 @@ def node_env() -> dict:
     return env
 
 
+def has_rows(file: Path) -> bool:
+    try:
+        rows = json.loads(file.read_text(encoding="utf-8"))["rows"]
+        return any(rows.values()) if isinstance(rows, dict) else bool(rows)
+    except (OSError, ValueError, KeyError):
+        return False
+
+
 def fetch_live(env: dict) -> None:
     """빠진 자료만 뒤에서 받는다. 서버가 새로 켜지면 파일이 사라지므로 켤 때마다 확인한다."""
     folder = Path(env.get("LIVE_DIR") or ROOT / "data" / "live")
-    missing = [name for name in LIVE if not (folder / f"{name}.json").exists()]
+    missing = [name for name in LIVE if not has_rows(folder / f"{name}.json")]
     if env.get("DATA_GO_KR_KEY") and missing:
         subprocess.run([str(NODE), "scripts/fetch-data.mjs", *missing], cwd=ROOT, env=env, check=False)
 
@@ -64,9 +72,12 @@ def running() -> dict:
 
 
 def settings_mark() -> str:
-    """Secrets 가 바뀌었는지 알아보는 표시. 키를 새로 저장하면 서버를 다시 켠다."""
+    """Secrets 나 서버 코드가 바뀌었는지 알아보는 표시. 바뀌면 서버를 다시 켠다."""
     env = node_env()
-    return hashlib.sha256(json.dumps([env.get(k) for k in KEYS]).encode()).hexdigest()
+    mark = hashlib.sha256(json.dumps([env.get(k) for k in KEYS]).encode())
+    for file in [ROOT / "server.mjs", ROOT / "public" / "regions.js", ROOT / "public" / "plan.js", *sorted((ROOT / "lib").glob("*.mjs")), *sorted((ROOT / "scripts").glob("*.mjs"))]:
+        mark.update(file.read_bytes())
+    return mark.hexdigest()
 
 
 @st.cache_resource(show_spinner="취향비빔을 준비하고 있어요", max_entries=1)

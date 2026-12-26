@@ -102,7 +102,16 @@ select { min-height: 48px; min-width: 0; max-width: 66%; border: 2px solid var(-
 .shop { width: 100%; display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px 0; border: 0; background: none; text-align: left; }
 .facts { display: flex; flex-direction: column; gap: 6px; }
 .facts:empty { display: none; }
-.facts b { display: inline-block; min-width: 84px; }
+.fact { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 8px; }
+h3 { margin: 0; font-size: 18px; }
+.photos { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.photos:empty { display: none; }
+.sheet .photos .hero { flex: 0 0 88%; width: 88%; scroll-snap-align: start; }
+.sheet .photos .hero:only-child { flex-basis: 100%; width: 100%; }
+.about.cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.review { display: flex; gap: 12px; padding: 10px 0; border-bottom: 1px solid #E3EAE7; font-size: 15px; }
+.review > img { flex: none; width: 76px; height: 76px; border-radius: 12px; object-fit: cover; }
+.review > div { min-width: 0; }
 .sheet a { color: #174A93; }
 .small-mark { width: 32px; height: 32px; font-size: 15px; }
 .from { display: block; padding: 4px 10px; border-radius: 9px; background: var(--ink); color: #fff; font-size: 14px; font-weight: 700; white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadEnv, ROOT } from './lib/env.mjs';
 import { getSpots, getDetail } from './lib/tour.mjs';
+import { reviewsOf, restKey } from './lib/review.mjs';
 import { benefitsFor } from './lib/benefit.mjs';
 import { directBuses, nearby } from './lib/transport.mjs';
 import { runChecks } from './lib/check.mjs';
@@ -37,14 +38,19 @@ const text = (v, n) => String(v ?? '').slice(0, n);
 let lastCheck = null;
 const api = {
   // 카카오 JavaScript 키는 원래 브라우저에 공개되는 키다. 등록한 도메인에서만 동작한다.
-  'GET /api/config': async () => ({ kakaoKey: process.env.KAKAO_JS_KEY || '', hasDataKey: Boolean(serviceKey()) }),
+  'GET /api/config': async () => ({ kakaoKey: process.env.KAKAO_JS_KEY || '', hasDataKey: Boolean(serviceKey()), hasReviewKey: Boolean(restKey()) }),
   // 카카오 지도를 새로 만들기 직전에 자리를 잡는다. 정한 횟수를 넘으면 그림 지도를 쓴다.
   'POST /api/map-permit': async () => ({ ok: Boolean(process.env.KAKAO_JS_KEY) && take('kakaoMap') }),
   'POST /api/search-permit': async () => ({ ok: Boolean(process.env.KAKAO_JS_KEY) && take('kakaoSearch') }),
-  'GET /api/food': async (q) => {
+  'GET /api/place': async (q) => {
     const id = q.get('id') || '';
     if (!/^\d{1,12}$/.test(id)) throw new BadInput('장소를 다시 골라 주세요');
     return getDetail(region(q), id);
+  },
+  'POST /api/reviews': async (q, req) => {
+    const r = region(q), name = text((await readBody(req))?.name, 60).trim();
+    if (name.length < 2) throw new BadInput('장소 이름이 없습니다');
+    return reviewsOf(r, name);
   },
   'GET /api/spots': async (q) => getSpots(region(q)),
   'POST /api/benefits': async (q, req) => {
@@ -58,7 +64,7 @@ const api = {
   'GET /api/check': async () => {
     // 새로고침을 여러 번 눌러도 호출 한도를 쓰지 않게 30초 동안 같은 결과를 준다.
     if (!lastCheck || Date.now() - lastCheck.at > 30000) lastCheck = { at: Date.now(), run: runChecks() };
-    return { at: lastCheck.at, items: await lastCheck.run, kakao: usageOf('kakaoMap'), search: usageOf('kakaoSearch') };
+    return { at: lastCheck.at, items: await lastCheck.run, kakao: usageOf('kakaoMap'), search: usageOf('kakaoSearch'), blog: usageOf('kakaoBlog') };
   },
 };
 

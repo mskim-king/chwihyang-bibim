@@ -215,19 +215,29 @@ function benefitText(b) {
 // 장소 정보. 일정에 있는 곳과 새로 찾은 곳이 함께 쓴다.
 function placeInfo(p) {
   const [on, lo] = benefitText(benefitBy[p.id]), region = regionOfDay(st.day);
-  const more = h('div', { class: 'facts' });
-  if (/^\d+$/.test(p.id) && ['eat', 'rest'].includes(p.cat)) {
-    more.append(h('p', { class: 'soft' }, '메뉴를 찾는 중'));
-    call(`/api/food?region=${region}&id=${p.id}`).then((d) => {
-      const rows = [['대표 메뉴', d.menu], ['다른 메뉴', d.more], ['여는 시간', d.open], ['쉬는 날', d.rest], ['주차', d.parking]].filter(([, v]) => v);
-      more.replaceChildren(...(rows.length ? [...rows.map(([k, v]) => h('p', {}, h('b', {}, k), h('span', {}, v))), h('p', { class: 'src' }, '메뉴와 시간: 한국관광공사. 가기 전에 전화로 확인해 주세요.')] : [h('p', { class: 'soft' }, '등록된 메뉴 정보가 없어요')]));
-    }).catch(() => more.replaceChildren(h('p', { class: 'soft' }, '메뉴 정보를 받지 못했어요')));
+  const img = (src, alt, cls) => h('img', { class: cls, src, alt, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() });
+  const photos = h('div', { class: 'photos' }, p.image && img(p.image, `${p.name} 사진`, 'hero')), more = h('div', { class: 'facts' }), reviews = h('div', { class: 'facts' });
+  if (/^\d+$/.test(p.id)) {
+    more.append(h('p', { class: 'soft' }, '장소 정보를 찾는 중'));
+    call(`/api/place?region=${region}&id=${p.id}`).then((d) => {
+      const rows = [[p.cat === 'shop' ? '파는 것' : '대표 메뉴', d.menu], ['다른 메뉴', d.more], ['이용 시간', d.open], ['쉬는 날', d.rest], ['요금', d.fee], ['주차', d.parking]].filter(([, v]) => v);
+      if (d.photos?.length) photos.replaceChildren(...d.photos.map((src, i) => img(src, `${p.name} 사진 ${i + 1}`, 'hero')));
+      const about = d.about && h('p', { class: d.about.length > 110 ? 'about cut' : 'about' }, d.about);
+      more.replaceChildren(...[about, about?.classList.contains('cut') && h('button', { class: 'small', onclick: (e) => { about.classList.remove('cut'); e.currentTarget.remove(); } }, '소개 더 읽기'),
+        rows.map(([k, v]) => h('p', { class: 'fact' }, h('b', {}, k), h('span', {}, v))), (about || rows.length > 0) && h('p', { class: 'src' }, '장소 정보: 한국관광공사. 가기 전에 전화로 확인해 주세요.')].flat().filter(Boolean));
+    }).catch(() => more.replaceChildren(h('p', { class: 'soft' }, '장소 정보를 받지 못했어요')));
   }
-  return [
-    p.image && h('img', { class: 'hero', src: p.image, alt: `${p.name} 사진`, referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() }),
+  if (config.hasReviewKey) {
+    reviews.append(h('h3', {}, '블로그 후기'), h('p', { class: 'soft' }, '후기를 찾는 중'));
+    call(`/api/reviews?region=${region}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: p.name }) }).then((r) => {
+      reviews.replaceChildren(h('h3', {}, '블로그 후기'), ...(r.items.length ? [...r.items.map((x) => h('article', { class: 'review' }, x.image && img(x.image, '', ''), h('div', {}, h('b', {}, x.title), h('p', {}, x.text), h('p', { class: 'src' }, `${x.blog}, ${x.date} `, h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, '원문'))))),
+        h('p', { class: 'src' }, '다음 블로그 검색 결과예요. 광고 글이 섞일 수 있어요.')] : [h('p', { class: 'soft' }, '이 장소의 후기를 찾지 못했어요')]));
+    }).catch((e) => reviews.replaceChildren(h('h3', {}, '블로그 후기'), h('p', { class: 'soft' }, e.message)));
+  }
+  return [photos,
     p.kind && h('p', { class: 'soft' }, p.kind), p.addr && h('p', {}, p.addr), p.tel && h('p', {}, /^[\d-]{7,}$/.test(p.tel) ? h('a', { href: `tel:${p.tel}` }, p.tel) : p.tel), more,
     h('div', { class: 'two' }, h('div', { class: 'note' }, h('span', {}, '온누리상품권'), h('strong', {}, on)), h('div', { class: 'note' }, h('span', {}, '지역화폐'), h('strong', {}, lo))),
-    h('p', { class: 'soft' }, '가맹점은 바뀔 수 있으니 결제 전에 가게에 확인해 주세요.')];
+    h('p', { class: 'soft' }, '가맹점은 바뀔 수 있으니 결제 전에 가게에 확인해 주세요.'), reviews];
 }
 function stopSheet(i) {
   const day = st.plan[st.day], x = day[i], p = x.spot, food = ['eat', 'rest'].includes(x.cat), kind = x.cat === 'rest' ? 'CE7' : 'FD6';
@@ -487,14 +497,15 @@ function checkView() {
   const list = h('ul', { class: 'list' }, h('li', {}, '공공데이터에 하나씩 물어보고 있어요'));
   const run = async () => {
     try {
-      const { items, kakao, search } = await call('/api/check'), n = (v) => v.toLocaleString('ko-KR');
+      const { items, kakao, search, blog } = await call('/api/check'), n = (v) => v.toLocaleString('ko-KR');
       list.replaceChildren(...items.map((x) => h('li', {}, h('b', {}, `${x.ok ? '연결됨' : x.optional ? '연결 안 됨 (없어도 됨)' : '연결 안 됨'}: ${x.name}`), h('br'), x.detail, h('br'), `오늘 ${n(x.used)} / ${n(x.limit)}번 사용`, x.needsData && [h('br'), x.saved ? `받아 둔 자료: ${x.saved} 기준` : '아직 자료를 받지 않았어요. npm run data 를 실행하세요'])),
         h('li', {}, h('b', {}, '카카오 장소 검색'), h('br'), `오늘 ${n(search.day)} / ${n(search.dayLimit)}번, 이번 달 ${n(search.month)} / ${n(search.monthLimit)}번 사용`),
+        h('li', {}, h('b', {}, '블로그 후기 검색'), h('br'), `오늘 ${n(blog.day)} / ${n(blog.dayLimit)}번 사용`),
         h('li', {}, h('b', {}, '카카오 실제 지도'), h('br'), `오늘 ${n(kakao.day)} / ${n(kakao.dayLimit)}번, 이번 달 ${n(kakao.month)} / ${n(kakao.monthLimit)}번 사용`));
     } catch (e) { list.replaceChildren(h('li', {}, e.message)); }
   };
   run();
-  return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (설정 이름: DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (설정 이름: KAKAO_JS_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
+  return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (설정 이름: DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (설정 이름: KAKAO_JS_KEY)'}`, h('br'), `블로그 후기 키: ${config.hasReviewKey ? '들어 있음' : '없음 (설정 이름: KAKAO_REST_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
 }
 
 const VIEWS = { region: regionView, days: daysView, taste: tasteView, plan: planView, map: mapView, food: foodView, spend: spendView };

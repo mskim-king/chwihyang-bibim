@@ -22,7 +22,7 @@ import streamlit.components.v1 as components
 
 ROOT = Path(__file__).resolve().parent
 NODE = Path(nodejs_wheel.__file__).parent / ("node.exe" if os.name == "nt" else "bin/node")
-KEYS = ("DATA_GO_KR_KEY", "KAKAO_JS_KEY", "KAKAO_DAILY_LIMIT", "KAKAO_MONTHLY_LIMIT")
+KEYS = ("DATA_GO_KR_KEY", "KAKAO_JS_KEY", "KAKAO_REST_KEY", "KAKAO_DAILY_LIMIT", "KAKAO_MONTHLY_LIMIT")
 LIVE = ("onnuri", "local", "parking", "rental")
 PATH = re.compile(r"/api/[a-z-]{1,30}(\?[\w=&.,%-]{0,200})?")
 

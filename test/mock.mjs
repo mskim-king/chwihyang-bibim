@@ -14,13 +14,18 @@ function tour(q) {
 }
 const market = Array.from({ length: 3 }, (_, i) => ({ 가맹점명: `상점${i}`, '소속 시장명(또는 상점가)': '전주남부시장', 소재지: `전북특별자치도 전주시 완산구 풍남문2길 ${i}`, '지류형 가맹 여부': 'Y', '디지털형 가맹 여부': 'N' }));
 const route = [['S1', 1], ['S9', 2], ['S2', 3]];
-export const seen = [];
+export const seen = [], REST = 'rest-secret';
+const blog = (q) => ({ documents: q === '없는집' ? [] : [{ title: `<b>${q}</b> 다녀왔어요`, contents: '국물이 &quot;진해요&quot; <b>추천</b>', url: 'https://blog.test/1', blogname: '맛집일기', thumbnail: 'http://img.test/a.jpg', datetime: '2026-11-02T10:00:00.000+09:00' }, { title: '다른 가게', contents: '상관없는 글', url: 'https://blog.test/2', blogname: 'x', thumbnail: '', datetime: '' }, { title: q, contents: '', url: 'javascript:alert(1)', blogname: 'y', thumbnail: '', datetime: '' }] });
 export const mock = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://m'), q = u.searchParams, p = u.pathname; seen.push(p);
   const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
   if (p === '/oas/docs') return json({ paths: { '/3060079/v1/uddi:old': { get: { summary: '가맹점 현황_20250731' } }, '/3060079/v1/uddi:new': { get: { summary: '가맹점 현황_20261031' } } } });
+  if (p === '/v2/search/blog') return req.headers.authorization === `KakaoAK ${REST}` ? json(blog(q.get('query'))) : json({ message: 'bad' }, 401);
   if (q.get('serviceKey') !== KEY) { res.writeHead(200); return res.end('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'); }
   if (p.endsWith('/areaBasedList2')) return json(tour(q));
+  if (p.endsWith('/detailCommon2')) return json(wrap([{ contentid: q.get('contentId'), overview: `오래된 곳이에요.<br>${'천천히 둘러보기 좋아요. '.repeat(12)}` }]));
+  if (p.endsWith('/detailImage2')) return json(wrap([1, 2].map((n) => ({ originimgurl: `http://tong.visitkorea.or.kr/${n}.jpg` })).concat({ originimgurl: 'https://evil.test/x.jpg' })));
+  if (p.endsWith('/detailIntro2') && q.get('contentTypeId') === '12') return json(wrap([{ usetime: '09:00~18:00', restdate: '연중무휴', parking: '가능' }]));
   if (p.endsWith('/detailIntro2')) return json(wrap(q.get('contentTypeId') === '39' ? [{ contentid: q.get('contentId'), firstmenu: '비빔밥', treatmenu: '비빔밥<br>육회 &amp; 모주', opentimefood: '10:00~20:00<br />', restdatefood: '월요일', parkingfood: '' }] : []));
   if (p.endsWith('/getCrdntPrxmtSttnList')) return json(wrap([Number(q.get('gpsLati')) > 35.82 ? { nodeid: 'S2', citycode: 35010, nodenm: '도착정류소', gpslati: 35.845, gpslong: 127.12 } : { nodeid: 'S1', citycode: 35010, nodenm: '출발정류소', gpslati: 35.815, gpslong: 127.15 }]));
   if (p.endsWith('/getSttnThrghRouteList')) return json(wrap([{ routeid: 'R1', routeno: 79 }, { routeid: `only${q.get('nodeid')}`, routeno: 5 }]));

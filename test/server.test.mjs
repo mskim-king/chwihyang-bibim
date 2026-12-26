@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mock, KEY, seen } from './mock.mjs';
+import { mock, KEY, REST, seen } from './mock.mjs';
 
 let base, server;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bibim-'));
@@ -14,7 +14,7 @@ const get = async (p, o) => { const r = await fetch(base + p, o); return { code:
 const json = async (p, o) => { const r = await get(p, o); return { code: r.code, body: JSON.parse(r.text) }; };
 before(async () => {
   const m = await listen(mock);
-  Object.assign(process.env, { DATA_GO_APIS: m, DATA_GO_STD: m, DATA_GO_OD: m, DATA_GO_DOCS: m, DATA_GO_KR_KEY: encodeURIComponent(KEY), KAKAO_JS_KEY: '', CACHE_DIR: path.join(dir, 'c'), LIVE_DIR: path.join(dir, 'l') });
+  Object.assign(process.env, { DATA_GO_APIS: m, DATA_GO_STD: m, DATA_GO_OD: m, DATA_GO_DOCS: m, DATA_GO_KR_KEY: encodeURIComponent(KEY), KAKAO_JS_KEY: '', KAKAO_REST_KEY: '', CACHE_DIR: path.join(dir, 'c'), LIVE_DIR: path.join(dir, 'l') });
   ({ server } = await import('../server.mjs'));
   base = await listen(server);
 });
@@ -69,13 +69,27 @@ test('실제 지도 허가: 키가 있어야 하고 한도를 넘으면 거절�
   assert.deepEqual([await ask(), await ask(), await ask()], [true, true, false]);
   process.env.KAKAO_JS_KEY = '';
 });
-test('맛집 메뉴: 목록에 있는 음식점만 묻고, 두 번째부터는 저장한 자료를 쓴다', async () => {
-  const { body: all } = await json('/api/spots?region=jeonju'), eat = all.spots.find((s) => s.cat === 'eat'), see = all.spots.find((s) => s.cat === 'see');
-  const { body } = await json(`/api/food?region=jeonju&id=${eat.id}`);
+test('장소 정보: 목록에 있는 곳만 묻고, 두 번째부터는 저장한 자료를 쓴다', async () => {
+  const { body: all } = await json('/api/spots?region=jeonju'), eat = all.spots.find((s) => s.type === '39'), see = all.spots.find((s) => s.type === '12');
+  const { body } = await json(`/api/place?region=jeonju&id=${eat.id}`);
   assert.equal(body.menu, '비빔밥'); assert.equal(body.more, '비빔밥, 육회 & 모주'); assert.equal(body.open, '10:00~20:00'); assert.equal(body.rest, '월요일');
-  const n = seen.length; await json(`/api/food?region=jeonju&id=${eat.id}`);
-  for (const id of [see.id, '999']) assert.equal((await json(`/api/food?region=jeonju&id=${id}`)).body.found, false);
-  assert.equal(seen.length, n); assert.equal((await get('/api/food?region=jeonju&id=../x')).code, 400);
+  assert.deepEqual(body.photos, ['https://tong.visitkorea.or.kr/1.jpg', 'https://tong.visitkorea.or.kr/2.jpg']); assert.match(body.about, /^오래된 곳이에요\. 천천히/);
+  assert.equal((await json(`/api/place?region=jeonju&id=${see.id}`)).body.open, '09:00~18:00');
+  const n = seen.length; await json(`/api/place?region=jeonju&id=${eat.id}`);
+  assert.equal((await json('/api/place?region=jeonju&id=999')).body.found, false);
+  assert.equal(seen.length, n); assert.equal((await get('/api/place?region=jeonju&id=../x')).code, 400);
+});
+test('블로그 후기: 이름이 나온 글만 주고 REST 키는 내보내지 않는다', async () => {
+  const ask = (name) => json('/api/reviews?region=jeonju', { method: 'POST', body: JSON.stringify({ name }) });
+  assert.deepEqual((await ask('밥집 1호')).body, { ready: false, items: [] });
+  Object.assign(process.env, { KAKAO_REST_KEY: 'wrong', KAKAO_API: process.env.DATA_GO_APIS });
+  const bad = await ask('밥집 1호'); assert.equal(bad.code, 502); assert.match(bad.body.error, /REST API 키/);
+  process.env.KAKAO_REST_KEY = REST;
+  const { body } = await ask('밥집 1호'); assert.equal(body.items.length, 1);
+  assert.deepEqual(body.items[0], { title: '전주 밥집 1호 다녀왔어요', text: '국물이 "진해요" 추천', blog: '맛집일기', url: 'https://blog.test/1', image: 'https://img.test/a.jpg', date: '2026-11-02' });
+  const n = seen.length; await ask('밥집 1호'); assert.equal(seen.length, n);
+  assert.equal((await ask('')).code, 400); assert.ok(!(await get('/api/config')).text.includes(REST));
+  process.env.KAKAO_REST_KEY = '';
 });
 test('카카오 장소 검색 허가: 키가 없으면 거절하고 지도와 따로 센다', async () => {
   const ask = async () => (await json('/api/search-permit', { method: 'POST' })).body.ok;
@@ -83,5 +97,5 @@ test('카카오 장소 검색 허가: 키가 없으면 거절하고 지도와 �
   assert.equal((await json('/api/check')).body.search.day, 1);
 });
 test('화면 코드에 카카오맵으로 나가는 링크가 없다', () => {
-  for (const f of ['app.js', 'kakaomap.js']) assert.ok(!/map\.kakao\.com\/link|place_url|target: '_blank'/.test(fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8')), f);
+  for (const f of ['app.js', 'kakaomap.js']) assert.ok(!/map\.kakao\.com\/link|place_url/.test(fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8')), f);
 });

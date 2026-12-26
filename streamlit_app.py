@@ -4,6 +4,7 @@
 화면이 보낸 요청을 파이썬이 받아 Node 서버에 묻고 답을 돌려준다. 인증키는 화면으로 가지 않는다.
 """
 import atexit
+import hashlib
 import json
 import os
 import re
@@ -57,15 +58,29 @@ def fetch_live(env: dict) -> None:
         subprocess.run([str(NODE), "scripts/fetch-data.mjs", *missing], cwd=ROOT, env=env, check=False)
 
 
-@st.cache_resource(show_spinner="취향비빔을 준비하고 있어요")
-def start_server() -> str:
+@st.cache_resource
+def running() -> dict:
+    return {}
+
+
+def settings_mark() -> str:
+    """Secrets 가 바뀌었는지 알아보는 표시. 키를 새로 저장하면 서버를 다시 켠다."""
     env = node_env()
+    return hashlib.sha256(json.dumps([env.get(k) for k in KEYS]).encode()).hexdigest()
+
+
+@st.cache_resource(show_spinner="취향비빔을 준비하고 있어요", max_entries=1)
+def start_server(mark: str) -> str:
+    env = node_env()
+    if old := running().pop("process", None):
+        old.terminate()
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     env.update(PORT=str(port), HOST="127.0.0.1", EXIT_WITH_PARENT="1")
     process = subprocess.Popen([str(NODE), "server.mjs"], cwd=ROOT, env=env, stdin=subprocess.PIPE)
     atexit.register(process.terminate)
+    running()["process"] = process
     base = f"http://127.0.0.1:{port}"
     for _ in range(100):
         if process.poll() is not None:
@@ -98,7 +113,7 @@ def ask(base: str, request: dict) -> dict:
 
 
 bibim = components.declare_component("bibim", path=str(ROOT / "public"))
-base = start_server()
+base = start_server(settings_mark())
 
 # 화면은 아직 답을 받지 못한 요청을 모두 보낸다. 이미 구한 답은 다시 묻지 않는다.
 sent = st.session_state.get("bibim") or []

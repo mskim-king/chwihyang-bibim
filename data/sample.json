@@ -1,0 +1,393 @@
+{
+ "jeonju": [
+  {
+   "id": "sample-jeonju-0",
+   "cat": "see",
+   "name": "경기전",
+   "addr": "",
+   "lat": 35.8153,
+   "lng": 127.1498,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-1",
+   "cat": "see",
+   "name": "전주한옥마을",
+   "addr": "",
+   "lat": 35.8147,
+   "lng": 127.1526,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-2",
+   "cat": "see",
+   "name": "덕진공원",
+   "addr": "",
+   "lat": 35.8475,
+   "lng": 127.1219,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-3",
+   "cat": "eat",
+   "name": "전주비빔밥",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-4",
+   "cat": "eat",
+   "name": "콩나물국밥",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-5",
+   "cat": "eat",
+   "name": "한정식",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-6",
+   "cat": "act",
+   "name": "한지 만들기",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-7",
+   "cat": "act",
+   "name": "한복 입고 산책",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-8",
+   "cat": "shop",
+   "name": "남부시장",
+   "addr": "",
+   "lat": 35.8118,
+   "lng": 127.147,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-9",
+   "cat": "shop",
+   "name": "신중앙시장",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-10",
+   "cat": "rest",
+   "name": "한옥마을 찻집",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-jeonju-11",
+   "cat": "rest",
+   "name": "전주천 산책",
+   "addr": "",
+   "lat": 35.8108,
+   "lng": 127.151,
+   "tel": "",
+   "image": "",
+   "sample": true
+  }
+ ],
+ "iksan": [
+  {
+   "id": "sample-iksan-0",
+   "cat": "see",
+   "name": "미륵사지",
+   "addr": "",
+   "lat": 36.0113,
+   "lng": 127.0306,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-1",
+   "cat": "see",
+   "name": "왕궁리 유적",
+   "addr": "",
+   "lat": 35.9728,
+   "lng": 127.0547,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-2",
+   "cat": "eat",
+   "name": "황등비빔밥",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-3",
+   "cat": "eat",
+   "name": "고구마 간식",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-4",
+   "cat": "eat",
+   "name": "순두부찌개",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-5",
+   "cat": "act",
+   "name": "보석박물관",
+   "addr": "",
+   "lat": 35.9906,
+   "lng": 127.1027,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-6",
+   "cat": "act",
+   "name": "교도소세트장",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-7",
+   "cat": "shop",
+   "name": "북부시장",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-8",
+   "cat": "shop",
+   "name": "중앙시장",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-9",
+   "cat": "rest",
+   "name": "아가페정원",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-iksan-10",
+   "cat": "rest",
+   "name": "동네 찻집",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  }
+ ],
+ "gunsan": [
+  {
+   "id": "sample-gunsan-0",
+   "cat": "see",
+   "name": "경암동 철길마을",
+   "addr": "",
+   "lat": 35.9816,
+   "lng": 126.7363,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-1",
+   "cat": "see",
+   "name": "선유도",
+   "addr": "",
+   "lat": 35.8135,
+   "lng": 126.413,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-2",
+   "cat": "see",
+   "name": "신흥동 일본식 가옥",
+   "addr": "",
+   "lat": 35.9864,
+   "lng": 126.7044,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-3",
+   "cat": "eat",
+   "name": "짬뽕",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-4",
+   "cat": "eat",
+   "name": "단팥빵",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-5",
+   "cat": "eat",
+   "name": "꽃게장",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-6",
+   "cat": "act",
+   "name": "근대역사박물관",
+   "addr": "",
+   "lat": 35.9913,
+   "lng": 126.7113,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-7",
+   "cat": "act",
+   "name": "근대거리 걷기",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-8",
+   "cat": "shop",
+   "name": "공설시장",
+   "addr": "",
+   "lat": 35.9857,
+   "lng": 126.7178,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-9",
+   "cat": "shop",
+   "name": "신영시장",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-10",
+   "cat": "rest",
+   "name": "은파호수공원",
+   "addr": "",
+   "lat": 35.952,
+   "lng": 126.6945,
+   "tel": "",
+   "image": "",
+   "sample": true
+  },
+  {
+   "id": "sample-gunsan-11",
+   "cat": "rest",
+   "name": "근대거리 찻집",
+   "addr": "",
+   "lat": null,
+   "lng": null,
+   "tel": "",
+   "image": "",
+   "sample": true
+  }
+ ]
+}

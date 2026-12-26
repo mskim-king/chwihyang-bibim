@@ -1,0 +1,1 @@
+{ "name": "취향비빔", "short_name": "취향비빔", "lang": "ko", "start_url": "/", "display": "standalone", "background_color": "#BFE0D6", "theme_color": "#BFE0D6", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

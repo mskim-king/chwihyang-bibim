@@ -1,0 +1,34 @@
+// 공공데이터 서버를 흉내 낸다. 응답 모양은 공개 명세와 공개 코드에서 확인한 형식이다.
+import http from 'node:http';
+export const KEY = 'test+key/==';
+const wrap = (item, totalCount) => ({ response: { header: { resultCode: '00', resultMsg: 'OK' }, body: { items: item.length ? { item: item.length === 1 ? item[0] : item } : '', totalCount: totalCount ?? item.length } } });
+const NAMES = { 12: '볼거리', 14: '전시관', 28: '체험장', 38: '전통시장', 39: '밥집' };
+const PLACE = { 111: ['전주시 완산구', 35.815, 127.15], 113: ['전주시 덕진구', 35.845, 127.12], 140: ['익산시', 35.948, 126.957], 130: ['군산시', 35.986, 126.711] };
+function tour(q) {
+  const p = PLACE[q.get('lDongSignguCd')], type = q.get('contentTypeId') || '12';
+  if (!p || q.get('lDongRegnCd') !== '52') return wrap([], 0);
+  const list = Array.from({ length: 8 }, (_, i) => ({ contentid: `${q.get('lDongSignguCd')}${type}${i}`, contenttypeid: type, title: `${NAMES[type]} ${i + 1}호`, addr1: `전북특별자치도 ${p[0]} 시험로 ${i + 1}`, mapx: String(p[2] + i * 0.004), mapy: String(p[1] + (i % 3) * 0.004), firstimage: '', tel: '063-000-0000', cat3: type === '39' && i > 4 ? 'A05020900' : '' }));
+  if (type === '12' && q.get('lDongSignguCd') === '111') list[5].title = '경기전 <img src=x onerror=alert(1)>';
+  list.push({ ...list[0], contentid: `x${type}`, title: '다른 동네', addr1: '전북특별자치도 완주군 시험로 1' });
+  return wrap(list);
+}
+const market = Array.from({ length: 3 }, (_, i) => ({ 가맹점명: `상점${i}`, '소속 시장명(또는 상점가)': '전주남부시장', 소재지: `전북특별자치도 전주시 완산구 풍남문2길 ${i}`, '지류형 가맹 여부': 'Y', '디지털형 가맹 여부': 'N' }));
+const route = [['S1', 1], ['S9', 2], ['S2', 3]];
+export const seen = [];
+export const mock = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://m'), q = u.searchParams, p = u.pathname; seen.push(p);
+  const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (p === '/oas/docs') return json({ paths: { '/3060079/v1/uddi:old': { get: { summary: '가맹점 현황_20250731' } }, '/3060079/v1/uddi:new': { get: { summary: '가맹점 현황_20261031' } } } });
+  if (q.get('serviceKey') !== KEY) { res.writeHead(200); return res.end('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'); }
+  if (p.endsWith('/areaBasedList2')) return json(tour(q));
+  if (p.endsWith('/getCrdntPrxmtSttnList')) return json(wrap([Number(q.get('gpsLati')) > 35.82 ? { nodeid: 'S2', citycode: 35010, nodenm: '도착정류소', gpslati: 35.845, gpslong: 127.12 } : { nodeid: 'S1', citycode: 35010, nodenm: '출발정류소', gpslati: 35.815, gpslong: 127.15 }]));
+  if (p.endsWith('/getSttnThrghRouteList')) return json(wrap([{ routeid: 'R1', routeno: 79 }, { routeid: `only${q.get('nodeid')}`, routeno: 5 }]));
+  if (p.endsWith('/getRouteAcctoThrghSttnList')) return json(wrap(route.map(([nodeid, nodeord]) => ({ nodeid, nodeord }))));
+  if (p.includes('/ArvlInfoInqireService/')) { res.writeHead(403); return res.end('Forbidden'); }
+  if (p.endsWith('/getCtyCodeList')) return json(wrap([{ citycode: 35010, cityname: '전라북도 전주시' }, { citycode: 35020, cityname: '전라북도 군산시' }]));
+  if (p === '/api/3060079/v1/uddi:new') { const n = Number(q.get('perPage')), at = (Number(q.get('page')) - 1) * n; return json({ data: market.slice(at, at + n), totalCount: 3 }); }
+  if (p.endsWith('/franchiseV3')) return json(q.get('cond[usage_rgn_cd::EQ]') === '52111' ? { data: [{ frcs_nm: '밥집 1호', frcs_addr: '전북특별자치도 전주시 완산구 시험로 1', bzmn_stts: '01', crtr_ymd: '20261101' }, { frcs_nm: '닫은집', frcs_addr: '전북특별자치도 전주시', bzmn_stts: '03' }], matchCount: 2 } : { data: [], matchCount: 0 });
+  if (p.endsWith('prkplce_info_api')) return json({ response: { header: { resultCode: '00' }, body: { items: [{ prkplceNm: '한옥 공영주차장', rdnmadr: '전북특별자치도 전주시 완산구 시험로 9', latitude: '35.846', longitude: '127.121', prkcmprt: '40', prkplceSe: '공영', parkingchrgeInfo: '무료', referenceDate: '2026-05-01' }, { prkplceNm: '부산', rdnmadr: '부산광역시', latitude: '35.1', longitude: '129.0' }], totalCount: '2' } } });
+  if (p.endsWith('car_rental_api')) return json({ response: { header: { resultCode: '00' }, body: { items: [{ entrpsNm: '시험렌터카', rdnmadr: '전북특별자치도 전주시 덕진구 시험로 3', latitude: '35.84', longitude: '127.13', cmhvhclChrge: '60000', phoneNumber: '063-111-1111', weekdayOperOpenHhmm: '09:00', weekdayOperColseHhmm: '18:00' }], totalCount: '1' } } });
+  json({}, 404);
+});

@@ -1,0 +1,64 @@
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { mock, KEY, seen } from './mock.mjs';
+
+let base, server;
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bibim-'));
+const listen = (s) => new Promise((ok) => s.listen(0, '127.0.0.1', () => ok(`http://127.0.0.1:${s.address().port}`)));
+const get = async (p, o) => { const r = await fetch(base + p, o); return { code: r.status, text: await r.text() }; };
+const json = async (p, o) => { const r = await get(p, o); return { code: r.code, body: JSON.parse(r.text) }; };
+before(async () => {
+  const m = await listen(mock);
+  Object.assign(process.env, { DATA_GO_APIS: m, DATA_GO_STD: m, DATA_GO_OD: m, DATA_GO_DOCS: m, DATA_GO_KR_KEY: encodeURIComponent(KEY), KAKAO_JS_KEY: '', CACHE_DIR: path.join(dir, 'c'), LIVE_DIR: path.join(dir, 'l') });
+  ({ server } = await import('../server.mjs'));
+  base = await listen(server);
+});
+after(() => { server.close(); mock.close(); server.closeAllConnections(); mock.closeAllConnections(); fs.rmSync(dir, { recursive: true, force: true }); });
+
+test('관광정보: 다른 시군은 빼고, 두 번째부터는 저장한 자료를 쓴다', async () => {
+  const { body } = await json('/api/spots?region=jeonju');
+  assert.equal(body.source, 'live');
+  assert.ok(body.spots.length > 40 && body.spots.every((s) => s.addr.includes('전주시')));
+  assert.deepEqual([...new Set(body.spots.map((s) => s.cat))].sort(), ['act', 'eat', 'rest', 'see', 'shop']);
+  const n = seen.length; await json('/api/spots?region=jeonju'); assert.equal(seen.length, n);
+});
+test('자료 받기 명령이 세 지역 자료만 저장한다', async () => {
+  await promisify(execFile)(process.execPath, ['scripts/fetch-data.mjs'], { cwd: new URL('..', import.meta.url), env: process.env });
+  const read = (n) => JSON.parse(fs.readFileSync(path.join(dir, 'l', `${n}.json`)));
+  assert.equal(read('onnuri').asOf, '2026-10-31'); assert.equal(read('onnuri').rows.jeonju.length, 3);
+  assert.equal(read('local').rows.jeonju.length, 1); assert.equal(read('parking').rows.length, 1); assert.equal(read('rental').rows[0].close, '18:00');
+});
+test('상품권: 이름과 주소가 모두 맞을 때만 목록에 있다고 한다', async () => {
+  const places = [{ id: '1', name: '밥집 1호', addr: '전북특별자치도 전주시 완산구 시험로 1' }, { id: '2', name: '밥집 1호', addr: '전북특별자치도 전주시 완산구 시험로 77' }, { id: '3', name: '남부시장', addr: '' }];
+  const { body } = await json('/api/benefits?region=jeonju', { method: 'POST', body: JSON.stringify({ places }) });
+  assert.equal(body.items[0].local.state, 'yes'); assert.equal(body.items[1].local.state, 'unknown');
+  assert.deepEqual(body.items[2].onnuri, { state: 'market', count: 3 });
+});
+test('버스: 가는 방향만 찾고, 도착정보 신청이 없어도 동작한다', async () => {
+  const go = await json('/api/bus?from=35.815,127.15&to=35.845,127.12');
+  assert.equal(go.body.buses.length, 1); assert.equal(go.body.buses[0].no, '79'); assert.equal(go.body.buses[0].count, 2); assert.equal(go.body.buses[0].wait, null);
+  assert.equal((await json('/api/bus?from=35.845,127.12&to=35.815,127.15')).body.buses.length, 0);
+});
+test('주차장과 렌터카는 가까운 순서로 나온다', async () => {
+  assert.equal((await json('/api/parking?at=35.845,127.12')).body.items[0].name, '한옥 공영주차장');
+  assert.equal((await json('/api/rental?at=35.845,127.12')).body.items[0].small, 60000);
+});
+test('점검 화면: 신청하지 않은 API만 실패로 나온다', async () => {
+  const { body } = await json('/api/check');
+  assert.deepEqual(body.items.filter((x) => !x.ok).map((x) => x.name), ['버스도착정보']);
+});
+test('잘못된 요청을 막고 인증키를 내보내지 않는다', async () => {
+  for (const p of ['/api/spots?region=seoul', '/api/spots?region=__proto__', '/api/bus?from=a&to=b', '/api/parking?at=1,2']) assert.equal((await get(p)).code, 400, p);
+  for (const p of ['/%2e%2e/.env.example', '/..%2fserver.mjs', '/.env']) assert.equal((await get(p)).code, 404, p);
+  for (const p of ['/', '/app.js', '/api/config', '/api/check', '/api/spots?region=jeonju']) { const { text } = await get(p); assert.ok(!text.includes(KEY) && !text.includes(encodeURIComponent(KEY)), p); }
+});
+test('인증키가 틀리면 이유와 함께 예시 장소를 준다', async () => {
+  const keep = process.env.DATA_GO_KR_KEY; process.env.DATA_GO_KR_KEY = 'wrong';
+  const { body } = await json('/api/spots?region=gunsan'); process.env.DATA_GO_KR_KEY = keep;
+  assert.equal(body.source, 'sample'); assert.match(body.note, /인증키/);
+});

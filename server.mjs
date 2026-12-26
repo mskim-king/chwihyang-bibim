@@ -1,0 +1,90 @@
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { loadEnv, ROOT } from './lib/env.mjs';
+import { getSpots } from './lib/tour.mjs';
+import { benefitsFor } from './lib/benefit.mjs';
+import { directBuses, nearby } from './lib/transport.mjs';
+import { runChecks } from './lib/check.mjs';
+import { serviceKey } from './lib/datago.mjs';
+import { REGIONS } from './public/regions.js';
+
+loadEnv();
+const PUBLIC = path.join(ROOT, 'public');
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
+
+class BadInput extends Error {}
+function region(q) {
+  const r = q.get('region');
+  if (!Object.hasOwn(REGIONS, r || '')) throw new BadInput('지역을 다시 골라 주세요');
+  return r;
+}
+function point(text) {
+  const m = String(text || '').match(/^(\d{2}\.\d{1,9}),(\d{3}\.\d{1,9})$/);
+  const p = m && { lat: Number(m[1]), lng: Number(m[2]) };
+  if (!p || p.lat < 33 || p.lat > 39 || p.lng < 124 || p.lng > 132) throw new BadInput('위치가 올바르지 않습니다');
+  return p;
+}
+async function readBody(req) {
+  let size = 0; const parts = [];
+  for await (const c of req) { size += c.length; if (size > 100000) throw new BadInput('보낸 내용이 너무 큽니다'); parts.push(c); }
+  try { return JSON.parse(Buffer.concat(parts).toString('utf8')); } catch { throw new BadInput('보낸 내용을 읽지 못했습니다'); }
+}
+const text = (v, n) => String(v ?? '').slice(0, n);
+
+let lastCheck = null;
+const api = {
+  // 카카오 JavaScript 키는 원래 브라우저에 공개되는 키다. 등록한 도메인에서만 동작한다.
+  'GET /api/config': async () => ({ kakaoKey: process.env.KAKAO_JS_KEY || '', hasDataKey: Boolean(serviceKey()) }),
+  'GET /api/spots': async (q) => getSpots(region(q)),
+  'POST /api/benefits': async (q, req) => {
+    const r = region(q), body = await readBody(req);
+    if (!Array.isArray(body?.places)) throw new BadInput('장소 목록이 없습니다');
+    return benefitsFor(r, body.places.slice(0, 40).map((p) => ({ id: text(p?.id, 60), name: text(p?.name, 100), addr: text(p?.addr, 200) })));
+  },
+  'GET /api/bus': async (q) => directBuses(point(q.get('from')), point(q.get('to'))),
+  'GET /api/parking': async (q) => nearby('parking', point(q.get('at'))),
+  'GET /api/rental': async (q) => nearby('rental', point(q.get('at'))),
+  'GET /api/check': async () => {
+    // 새로고침을 여러 번 눌러도 호출 한도를 쓰지 않게 30초 동안 같은 결과를 준다.
+    if (!lastCheck || Date.now() - lastCheck.at > 30000) lastCheck = { at: Date.now(), run: runChecks() };
+    return { at: lastCheck.at, items: await lastCheck.run };
+  },
+};
+
+function send(res, code, type, body) {
+  res.writeHead(code, { 'Content-Type': `${type}; charset=utf-8`, 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'Cache-Control': 'no-cache' });
+  res.end(body);
+}
+const sendJson = (res, code, data) => send(res, code, 'application/json', JSON.stringify(data));
+
+export const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://local');
+    if (url.pathname.startsWith('/api/')) {
+      const run = api[`${req.method} ${url.pathname}`];
+      if (!run) return sendJson(res, 404, { error: '없는 주소입니다' });
+      return sendJson(res, 200, await run(url.searchParams, req));
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { error: '지원하지 않는 요청입니다' });
+    const file = path.normalize(path.join(PUBLIC, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)));
+    if (!file.startsWith(PUBLIC + path.sep)) return sendJson(res, 404, { error: '없는 주소입니다' });
+    let data;
+    try { data = await fs.readFile(file); } catch { return sendJson(res, 404, { error: '없는 주소입니다' }); }
+    send(res, 200, MIME[path.extname(file)] || 'application/octet-stream', data);
+  } catch (e) {
+    if (e instanceof BadInput || e instanceof URIError) return sendJson(res, 400, { error: e.message });
+    if (e?.name === 'ApiError') return sendJson(res, 502, { error: e.message });
+    console.error(e);
+    sendJson(res, 500, { error: '서버에서 문제가 생겼습니다' });
+  }
+});
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const port = Number(process.env.PORT) || 3000;
+  server.listen(port, () => {
+    console.log(`취향비빔: http://localhost:${port}`);
+    if (!serviceKey()) console.log('DATA_GO_KR_KEY 가 없어 예시 장소로 실행합니다. .env.example 을 참고하세요.');
+  });
+}

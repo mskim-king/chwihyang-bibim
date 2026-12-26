@@ -5,7 +5,8 @@ const wrap = (item, totalCount) => ({ response: { header: { resultCode: '00', re
 const NAMES = { 12: '볼거리', 14: '전시관', 28: '체험장', 38: '전통시장', 39: '밥집' };
 const PLACE = { 111: ['전주시 완산구', 35.815, 127.15], 113: ['전주시 덕진구', 35.845, 127.12], 140: ['익산시', 35.948, 126.957], 130: ['군산시', 35.986, 126.711] };
 function tour(q) {
-  const p = PLACE[q.get('lDongSignguCd')], type = q.get('contentTypeId') || '12';
+  const p = PLACE[q.get('lDongSignguCd')], type = q.get('contentTypeId');
+  if (!type && Number(q.get('numOfRows')) > 1) { const all = Object.keys(NAMES).flatMap((t) => { const x = new URLSearchParams(q); x.set('contentTypeId', t); const r = tour(x).response.body.items; return [].concat(r.item || []); }); return wrap(all); }
   if (!p || q.get('lDongRegnCd') !== '52') return wrap([], 0);
   const list = Array.from({ length: 8 }, (_, i) => ({ contentid: `${q.get('lDongSignguCd')}${type}${i}`, contenttypeid: type, title: `${NAMES[type]} ${i + 1}호`, addr1: `전북특별자치도 ${p[0]} 시험로 ${i + 1}`, mapx: String(p[2] + i * 0.004), mapy: String(p[1] + (i % 3) * 0.004), firstimage: '', tel: '063-000-0000', cat3: type === '39' && i > 4 ? 'A05020900' : '' }));
   if (type === '12' && q.get('lDongSignguCd') === '111') list[5].title = '경기전 <img src=x onerror=alert(1)>';

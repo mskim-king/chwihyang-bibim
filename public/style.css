@@ -89,3 +89,6 @@ dialog::backdrop { background: rgb(29 42 68 / .5); }
 .bubble span { font-size: 14px; color: var(--soft); }
 .bubble a { padding: 6px 0; color: #174A93; font-size: 15px; font-weight: 700; }
 .bubble .x { position: absolute; right: 0; top: 0; width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 24px; line-height: 1; }
+
+/* Streamlit 표시가 휴대폰 화면 오른쪽 아래를 덮으므로 그만큼 버튼을 올린다. */
+@media (max-width: 760px) { .in-streamlit .body, .in-streamlit dialog { padding-bottom: calc(66px + env(safe-area-inset-bottom)); } }

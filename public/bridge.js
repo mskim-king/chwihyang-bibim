@@ -7,6 +7,7 @@ const post = (type, data) => window.parent.postMessage({ isStreamlitMessage: tru
 const sendAll = () => post('setComponentValue', { dataType: 'json', value: [...waiting].map(([id, w]) => ({ id, ...w.request })) });
 
 if (inStreamlit) {
+  document.documentElement.classList.add('in-streamlit');
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || e.data?.type !== 'streamlit:render') return;
     for (const [id, answer] of Object.entries(e.data.args?.answers || {})) {

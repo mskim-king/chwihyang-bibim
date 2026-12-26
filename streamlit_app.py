@@ -51,9 +51,12 @@ def node_env() -> dict:
 
 
 def has_rows(file: Path) -> bool:
+    """자료가 있고, 지금 지역 목록으로 받은 것인지 본다."""
     try:
-        rows = json.loads(file.read_text(encoding="utf-8"))["rows"]
-        return any(rows.values()) if isinstance(rows, dict) else bool(rows)
+        data = json.loads(file.read_text(encoding="utf-8"))
+        ids = re.findall(r"^  (\w+): \{\n    name:", (ROOT / "public" / "regions.js").read_text(encoding="utf-8"), re.M)
+        rows = data["rows"]
+        return data.get("regions") == ",".join(ids) and (any(rows.values()) if isinstance(rows, dict) else bool(rows))
     except (OSError, ValueError, KeyError):
         return False
 

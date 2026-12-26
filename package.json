@@ -2,7 +2,7 @@
   "name": "chwihyang-bibim",
   "version": "0.1.0",
   "private": true,
-  "description": "취향비빔: 전주·익산·군산 여행을 지역, 일자, 취향, 예산 순서로 짜 주는 웹앱",
+  "description": "취향비빔: 전북 14개 시군 여행을 지역, 일자, 취향, 예산 순서로 짜 주는 웹앱",
   "type": "module",
   "engines": { "node": ">=18.17" },
   "scripts": {

@@ -3,7 +3,7 @@ import http from 'node:http';
 export const KEY = 'test+key/==';
 const wrap = (item, totalCount) => ({ response: { header: { resultCode: '00', resultMsg: 'OK' }, body: { items: item.length ? { item: item.length === 1 ? item[0] : item } : '', totalCount: totalCount ?? item.length } } });
 const NAMES = { 12: '볼거리', 14: '전시관', 28: '체험장', 38: '전통시장', 39: '밥집' };
-const PLACE = { 111: ['전주시 완산구', 35.815, 127.15], 113: ['전주시 덕진구', 35.845, 127.12], 140: ['익산시', 35.948, 126.957], 130: ['군산시', 35.986, 126.711] };
+const PLACE = { 111: ['전주시 완산구', 35.815, 127.15], 113: ['전주시 덕진구', 35.845, 127.12], 140: ['익산시', 35.948, 126.957], 130: ['군산시', 35.986, 126.711], 730: ['무주군', 36.0068, 127.6608] };
 function tour(q) {
   const p = PLACE[q.get('lDongSignguCd')], type = q.get('contentTypeId');
   if (!type && Number(q.get('numOfRows')) > 1) { const all = Object.keys(NAMES).flatMap((t) => { const x = new URLSearchParams(q); x.set('contentTypeId', t); const r = tour(x).response.body.items; return [].concat(r.item || []); }); return wrap(all); }

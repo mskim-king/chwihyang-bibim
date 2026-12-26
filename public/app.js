@@ -35,6 +35,7 @@ let st = fresh();
 try {
   const old = JSON.parse(localStorage.getItem(KEY));
   if (old && REGIONS[old.region] && REGIONS[old.near] && (STEPS.includes(old.step) || ['map', 'food'].includes(old.step))) st = { ...st, ...old };
+  if (!REGIONS[st.region].near.includes(st.near) && !st.plan) st.near = REGIONS[st.region].near[0];
   if (!st.plan && !['region', 'days'].includes(st.step)) st.step = 'taste';
 } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
@@ -96,14 +97,14 @@ function sourceLine() {
 // ---------- 1. 지역 ----------
 function regionView() {
   const r = REGIONS[st.region];
-  const choose = (id) => set({ region: id, near: Object.keys(REGIONS).find((k) => k !== id), plan: null, day: 0 }, `[data-r=${id}]`);
-  const map = s('svg', { viewBox: '-20 -8 390 268', role: 'img', 'aria-label': '전북 지도. 지금은 전주, 익산, 군산을 고를 수 있어요', style: 'display:block;width:100%' },
-    AREAS.map((a) => s('path', { d: a.d, class: a.id && 'area', fill: a.id === st.region ? '#D9381E' : a.id ? '#FFC531' : '#EAF3EC', stroke: '#5FA28E', 'stroke-width': 2, 'stroke-linejoin': 'round', onclick: a.id && (() => choose(a.id)) })),
-    AREAS.map((a) => s('text', { x: a.x, y: a.y, 'text-anchor': 'middle', 'font-size': a.id ? 16 : 13, 'font-weight': a.id ? 700 : 500, fill: a.id === st.region ? '#fff' : a.id ? '#1D2A44' : '#4F6F64', style: 'pointer-events:none' }, a.name)));
+  const idOf = (name) => Object.keys(REGIONS).find((k) => REGIONS[k].name === name);
+  const choose = (id) => set({ region: id, near: REGIONS[id].near[0], plan: null, day: 0 }, `[data-r=${id}]`);
+  const map = s('svg', { viewBox: '-20 -8 390 268', role: 'img', 'aria-label': '전북 지도. 14개 시군에서 여행할 곳을 고르세요', style: 'display:block;width:100%' },
+    AREAS.map((a) => { const id = idOf(a.name); return s('path', { d: a.d, class: 'area', fill: id === st.region ? '#D9381E' : '#FFC531', stroke: '#FFF8E8', 'stroke-width': 2, 'stroke-linejoin': 'round', onclick: () => choose(id) }); }),
+    AREAS.map((a) => s('text', { x: a.x, y: a.y, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, fill: idOf(a.name) === st.region ? '#fff' : '#1D2A44', style: 'pointer-events:none' }, a.name)));
   return [top('전북 어디로 갈까?'), map, h('main', { class: 'body' },
-    h('div', { class: 'g3' }, Object.entries(REGIONS).map(([id, x]) => h('button', { class: 'pick', 'data-r': id, 'aria-pressed': String(id === st.region), onclick: () => choose(id) }, x.name))),
+    h('div', { class: 'g5' }, Object.entries(REGIONS).map(([id, x]) => h('button', { class: 'pick low', 'data-r': id, 'aria-pressed': String(id === st.region), onclick: () => choose(id) }, x.name))),
     h('div', { class: 'note yolk' }, h('strong', {}, `${r.name}, ${r.line}`), h('span', {}, `먹거리 ${r.eatText}`), h('span', {}, `볼거리 ${r.seeText}`)),
-    h('p', { class: 'soft' }, '다른 11개 시군은 차례로 열릴 예정이에요'),
     h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => goStep('days') }, `${r.name}에서 여행하기`)),
     h('p', { class: 'src' }, h('button', { onclick: () => { location.hash = 'check'; } }, '공공데이터 연결 점검')))];
 }
@@ -120,7 +121,7 @@ function daysView() {
     h('div', { class: 'g3' }, [30000, 50000, 100000].map((v) => h('button', { class: 'pick', 'data-b': v, 'aria-pressed': String(v === st.budget), onclick: () => set({ budget: v }, `[data-b="${v}"]`) }, `${v / 10000}만 원`))),
     h('p', { class: 'soft' }, '숙박비와 교통비는 빼고 계산해요'),
     st.stay === 3 && h('div', { class: 'note' }, h('strong', {}, '셋째 날은 옆 동네로 가요'),
-      h('div', { class: 'row' }, Object.entries(REGIONS).filter(([id]) => id !== st.region).map(([id, x]) => h('button', { class: 'small', 'data-n': id, 'aria-pressed': String(id === st.near), onclick: () => set({ near: id, plan: null }, `[data-n=${id}]`) }, x.name)))),
+      h('div', { class: 'row' }, r.near.map((id) => [id, REGIONS[id]]).map(([id, x]) => h('button', { class: 'small', 'data-n': id, 'aria-pressed': String(id === st.near), onclick: () => set({ near: id, plan: null }, `[data-n=${id}]`) }, x.name)))),
     h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => goStep('taste') }, '하고 싶은 것 고르기')))];
 }
 

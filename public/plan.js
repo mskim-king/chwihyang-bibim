@@ -31,11 +31,12 @@ export function buildDay(spots, region, day, like, used = new Set()) {
   const stops = [];
   let near = null;
   for (const slot of slotsFor(day, like)) {
-    const pick = candidates(spots, slot.cat, { near, used, featured: region.featured })[0];
+    // 작은 시군은 어떤 종류의 장소가 없을 수 있다. 그때는 다른 종류로 빈 시간을 채운다.
+    const pick = [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => candidates(spots, cat, { near, used, featured: region.featured })[0]).find(Boolean);
     if (!pick) continue;
     used.add(pick.id);
     if (pick.lat) near = pick;
-    stops.push({ ...slot, spot: pick });
+    stops.push({ ...slot, cat: pick.cat, spot: pick });
   }
   return stops;
 }

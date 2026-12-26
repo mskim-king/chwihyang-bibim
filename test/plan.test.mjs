@@ -19,7 +19,7 @@ test('1순위 취향이 하루에 가장 많이 들어간다', () => {
   const count = (like) => [0, 1].flatMap((d) => slotsFor(d, like)).filter((x) => x.cat === like[0]).length;
   assert.equal(count(['see']), 4); assert.equal(count(['eat']), 4); assert.ok(count(['shop']) >= 2);
 });
-test('세 지역 모두 2일 코스에 같은 장소가 겹치지 않는다', () => {
+test('14개 시군 모두 2일 코스에 같은 장소가 겹치지 않는다', () => {
   for (const [id, r] of Object.entries(REGIONS)) {
     const used = new Set(), stops = [0, 1].flatMap((d) => buildDay(sample[id], r, d, ['eat', 'shop'], used));
     assert.ok(stops.length >= 6, id); assert.equal(new Set(stops.map((x) => x.spot.id)).size, stops.length);

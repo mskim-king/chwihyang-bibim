@@ -5,6 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { REGIONS, inRegion } from '../public/regions.js';
+import { AREAS } from '../public/art.js';
+import { sampleSpots } from '../lib/tour.mjs';
 import { mock, KEY, REST, seen } from './mock.mjs';
 
 let base, server;
@@ -27,7 +30,15 @@ test('관광정보: 다른 시군은 빼고, 두 번째부터는 저장한 자�
   assert.deepEqual([...new Set(body.spots.map((s) => s.cat))].sort(), ['act', 'eat', 'rest', 'see', 'shop']);
   const n = seen.length; await json('/api/spots?region=jeonju'); assert.equal(seen.length, n);
 });
-test('자료 받기 명령이 세 지역 자료만 저장한다', async () => {
+test('군 지역도 받고, 지역 정보가 서로 맞는다', async () => {
+  const { body } = await json('/api/spots?region=muju'); assert.equal(body.source, 'live'); assert.ok(body.spots.every((s) => s.addr.includes('무주군')));
+  assert.equal(Object.keys(REGIONS).length, 14); assert.equal(AREAS.length, 14);
+  for (const [k, r] of Object.entries(REGIONS)) {
+    assert.ok(AREAS.some((a) => a.name === r.name), k); assert.ok(r.near.length && r.near.every((n) => REGIONS[n].near.includes(k)), `${k} 옆 동네`);
+    assert.ok(inRegion(r, ...r.center), k); assert.ok((await sampleSpots(k)).length >= 6, k);
+  }
+});
+test('자료 받기 명령이 전북 자료만 저장한다', async () => {
   await promisify(execFile)(process.execPath, ['scripts/fetch-data.mjs'], { cwd: new URL('..', import.meta.url), env: process.env });
   const read = (n) => JSON.parse(fs.readFileSync(path.join(dir, 'l', `${n}.json`)));
   assert.equal(read('onnuri').asOf, '2026-10-31'); assert.equal(read('onnuri').rows.jeonju.length, 3);

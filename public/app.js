@@ -283,20 +283,38 @@ function loadKakao() {
     document.head.append(tag);
   }).catch((e) => { kakaoReady = null; throw e; });
 }
+// 카카오는 지도를 새로 만들 때마다 1건으로 센다. 한 번 만든 지도를 계속 다시 써서 호출을 아낀다.
+let live = null, liveJob = null;
+async function openLive() {
+  await loadKakao();
+  const { ok } = await call('/api/map-permit', { method: 'POST' });
+  if (!ok) throw new Error('LIMIT');
+  const { maps } = window.kakao, el = h('div', { style: 'width:100%;height:100%' });
+  document.querySelector('.map')?.replaceChildren(el);
+  return { el, map: new maps.Map(el, { center: new maps.LatLng(...REGIONS[regionOfDay(st.day)].center), level: 5 }), marks: [], key: '' };
+}
 async function realMap(box, stops) {
   try {
-    await loadKakao();
+    live ||= await (liveJob ||= openLive().finally(() => { liveJob = null; }));
     if (!box.isConnected) return;
-    const { maps } = window.kakao, map = new maps.Map(box, { center: new maps.LatLng(...REGIONS[regionOfDay(st.day)].center), level: 5 }), bounds = new maps.LatLngBounds(), path = [];
+    box.replaceChildren(live.el);
+    const { maps } = window.kakao, { map } = live, key = JSON.stringify(stops.map((x) => [x.spot.id, x.cat]));
+    map.relayout();
+    if (live.key === key) return;
+    live.marks.forEach((m) => m.setMap(null)); live.marks = []; live.key = key;
+    const bounds = new maps.LatLngBounds(), path = [];
     stops.forEach((x, i) => {
       if (!x.spot.lat) return;
       const pos = new maps.LatLng(x.spot.lat, x.spot.lng); path.push(pos); bounds.extend(pos);
-      new maps.CustomOverlay({ map, position: pos, yAnchor: 1.1, content: h('div', { style: `background:${CATS[x.cat].ink};color:#fff;font-weight:700;border-radius:12px;padding:4px 10px;border:2px solid #fff` }, `${i + 1}. ${x.spot.name}`) });
+      live.marks.push(new maps.CustomOverlay({ map, position: pos, yAnchor: 1.1, content: h('div', { style: `background:${CATS[x.cat].ink};color:#fff;font-weight:700;border-radius:12px;padding:4px 10px;border:2px solid #fff` }, `${i + 1}. ${x.spot.name}`) }));
     });
-    new maps.Polyline({ map, path, strokeWeight: 5, strokeColor: '#D9381E', strokeStyle: 'shortdash' });
+    live.marks.push(new maps.Polyline({ map, path, strokeWeight: 5, strokeColor: '#D9381E', strokeStyle: 'shortdash' }));
     if (path.length > 1) map.setBounds(bounds); else if (path[0]) map.setCenter(path[0]);
-  } catch {
-    if (box.isConnected) box.replaceChildren(h('p', { style: 'padding:20px' }, `카카오맵을 열지 못했어요. 카카오 개발자사이트의 JavaScript SDK 도메인에 ${location.origin} 이 등록됐는지 확인해 주세요.`));
+  } catch (e) {
+    if (st.step !== 'map' || !ui.real) return;
+    ui.real = false;
+    ui.mapNote = e.message === 'LIMIT' ? '오늘 실제 지도를 볼 수 있는 횟수를 다 써서 그림 지도로 보여 드려요. 길 안내는 카카오맵 버튼으로 계속 쓸 수 있어요.' : `카카오맵을 열지 못했어요. 카카오 개발자사이트에서 카카오맵 사용 설정이 ON인지, JavaScript SDK 도메인에 ${location.origin} 이 있는지 확인해 주세요.`;
+    draw();
   }
 }
 const kmText = (km) => (km < 1 ? `${Math.round(km * 100) * 10}m` : `${km.toFixed(1)}km`);
@@ -315,7 +333,8 @@ function mapView() {
   const panel = h('div', { class: 'list', 'aria-live': 'polite' });
   if (leg) { const near = leg.from.lat && leg.to.lat && distanceKm(leg.from, leg.to) < 1.2; ui.mode ||= near ? 'walk' : 'bus'; legPanel(panel, leg, ui.mode); }
   return [top('지도와 이동', () => goStep('plan')), dayTabs(), h('main', { class: 'body' },
-    config.kakaoKey && h('div', { class: 'mode' }, press(!ui.real, '그림 지도', () => { ui.real = false; draw(); }, 'small'), press(ui.real, '실제 지도', () => { ui.real = true; draw(); }, 'small')),
+    config.kakaoKey && h('div', { class: 'mode' }, press(!ui.real, '그림 지도', () => { ui.real = false; draw(); }, 'small'), press(ui.real, '실제 지도', () => { ui.real = true; ui.mapNote = ''; draw(); }, 'small')),
+    ui.mapNote && h('p', { class: 'note warn', role: 'status' }, ui.mapNote),
     box, !ui.real && h('p', { class: 'soft' }, '그림 지도는 순서를 보는 용도예요. 거리와 길은 카카오맵에서 확인해 주세요.'),
     h('button', { class: 'small', onclick: locate }, ui.here ? '내 위치 다시 찾기' : '지금 내 위치에서 출발하기'),
     leg && [h('h2', {}, '구간별 이동 방법'),
@@ -383,8 +402,9 @@ function checkView() {
   const list = h('ul', { class: 'list' }, h('li', {}, '공공데이터에 하나씩 물어보고 있어요'));
   const run = async () => {
     try {
-      const { items } = await call('/api/check');
-      list.replaceChildren(...items.map((x) => h('li', {}, h('b', {}, `${x.ok ? '연결됨' : x.optional ? '연결 안 됨 (없어도 됨)' : '연결 안 됨'}: ${x.name}`), h('br'), x.detail, x.needsData && [h('br'), x.saved ? `받아 둔 자료: ${x.saved} 기준` : '아직 자료를 받지 않았어요. npm run data 를 실행하세요'])));
+      const { items, kakao } = await call('/api/check'), n = (v) => v.toLocaleString('ko-KR');
+      list.replaceChildren(...items.map((x) => h('li', {}, h('b', {}, `${x.ok ? '연결됨' : x.optional ? '연결 안 됨 (없어도 됨)' : '연결 안 됨'}: ${x.name}`), h('br'), x.detail, h('br'), `오늘 ${n(x.used)} / ${n(x.limit)}번 사용`, x.needsData && [h('br'), x.saved ? `받아 둔 자료: ${x.saved} 기준` : '아직 자료를 받지 않았어요. npm run data 를 실행하세요'])),
+        h('li', {}, h('b', {}, '카카오 실제 지도'), h('br'), `오늘 ${n(kakao.day)} / ${n(kakao.dayLimit)}번, 이번 달 ${n(kakao.month)} / ${n(kakao.monthLimit)}번 사용`));
     } catch (e) { list.replaceChildren(h('li', {}, e.message)); }
   };
   run();

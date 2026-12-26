@@ -8,6 +8,7 @@ import { benefitsFor } from './lib/benefit.mjs';
 import { directBuses, nearby } from './lib/transport.mjs';
 import { runChecks } from './lib/check.mjs';
 import { serviceKey } from './lib/datago.mjs';
+import { take, usageOf } from './lib/usage.mjs';
 import { REGIONS } from './public/regions.js';
 
 loadEnv();
@@ -37,6 +38,8 @@ let lastCheck = null;
 const api = {
   // 카카오 JavaScript 키는 원래 브라우저에 공개되는 키다. 등록한 도메인에서만 동작한다.
   'GET /api/config': async () => ({ kakaoKey: process.env.KAKAO_JS_KEY || '', hasDataKey: Boolean(serviceKey()) }),
+  // 카카오 지도를 새로 만들기 직전에 자리를 잡는다. 정한 횟수를 넘으면 그림 지도를 쓴다.
+  'POST /api/map-permit': async () => ({ ok: Boolean(process.env.KAKAO_JS_KEY) && take('kakaoMap') }),
   'GET /api/spots': async (q) => getSpots(region(q)),
   'POST /api/benefits': async (q, req) => {
     const r = region(q), body = await readBody(req);
@@ -49,7 +52,7 @@ const api = {
   'GET /api/check': async () => {
     // 새로고침을 여러 번 눌러도 호출 한도를 쓰지 않게 30초 동안 같은 결과를 준다.
     if (!lastCheck || Date.now() - lastCheck.at > 30000) lastCheck = { at: Date.now(), run: runChecks() };
-    return { at: lastCheck.at, items: await lastCheck.run };
+    return { at: lastCheck.at, items: await lastCheck.run, kakao: usageOf('kakaoMap') };
   },
 };
 

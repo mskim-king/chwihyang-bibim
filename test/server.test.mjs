@@ -62,3 +62,10 @@ test('인증키가 틀리면 이유와 함께 예시 장소를 준다', async ()
   const { body } = await json('/api/spots?region=gunsan'); process.env.DATA_GO_KR_KEY = keep;
   assert.equal(body.source, 'sample'); assert.match(body.note, /인증키/);
 });
+test('실제 지도 허가: 키가 있어야 하고 한도를 넘으면 거절한다', async () => {
+  const ask = async () => (await json('/api/map-permit', { method: 'POST' })).body.ok;
+  assert.equal(await ask(), false);
+  Object.assign(process.env, { KAKAO_JS_KEY: 'js', KAKAO_DAILY_LIMIT: '2' });
+  assert.deepEqual([await ask(), await ask(), await ask()], [true, true, false]);
+  process.env.KAKAO_JS_KEY = '';
+});

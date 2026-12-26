@@ -1,5 +1,6 @@
 import { REGIONS, CATS } from './regions.js';
 import { AREAS, ICON, MOON, SCENE } from './art.js';
+import { showMap, setPins } from './kakaomap.js';
 import { buildDay, candidates, splitBudget, estimate, distanceKm } from './plan.js';
 
 const $app = document.getElementById('app'), $sheet = document.getElementById('sheet'), $live = document.getElementById('live');
@@ -45,7 +46,7 @@ try {
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
 let config = { kakaoKey: '', hasDataKey: false };
 const spotsBy = {}, benefitBy = {};
-let ui = { leg: 0, mode: null, real: false, here: null, ticket: 0 };
+let ui = { leg: 0, mode: null, real: null, focus: false, here: null, ticket: 0 };
 
 const regionOfDay = (d) => (d === 2 ? st.near : st.region);
 const set = (patch, focus) => { Object.assign(st, patch); save(); draw(focus); };
@@ -74,7 +75,7 @@ async function mix(button) {
     await Promise.all(need.map(loadSpots));
     const used = new Set();
     st.plan = Array.from({ length: st.stay }, (_, d) => buildDay(spotsBy[regionOfDay(d)].spots, REGIONS[regionOfDay(d)], d, st.like, used));
-    st.day = 0; ui.leg = 0; ui.mode = null;
+    st.day = 0; ui.leg = 0; ui.mode = null; ui.focus = false;
     goStep('plan');
     loadBenefits();
   } catch (e) { button.disabled = false; button.textContent = '다시 비비기'; say(e.message); alertBox(e.message); }
@@ -145,7 +146,7 @@ function dayTabs() {
   const base = new Date(st.date + 'T00:00:00');
   return h('div', { class: 'tabs' }, st.plan.map((_, d) => {
     const x = new Date(base); x.setDate(x.getDate() + d);
-    return h('button', { class: 'tab', 'data-d': d, 'aria-pressed': String(d === st.day), onclick: () => { ui.leg = 0; ui.mode = null; set({ day: d }, `[data-d="${d}"]`); } }, DAY[d], h('small', {}, `${x.getMonth() + 1}월 ${x.getDate()}일 ${REGIONS[regionOfDay(d)].name}`));
+    return h('button', { class: 'tab', 'data-d': d, 'aria-pressed': String(d === st.day), onclick: () => { ui.leg = 0; ui.mode = null; ui.focus = false; set({ day: d }, `[data-d="${d}"]`); } }, DAY[d], h('small', {}, `${x.getMonth() + 1}월 ${x.getDate()}일 ${REGIONS[regionOfDay(d)].name}`));
   }));
 }
 const splitDay = () => splitBudget(st.budget, st.like, [...new Set(st.plan[st.day].map((x) => x.cat))]);
@@ -176,7 +177,7 @@ function planView() {
     h('button', { class: 'small', onclick: addSheet }, '가고 싶은 곳 직접 추가'),
     h('div', { class: 'sum' }, h('span', {}, '이날 한 사람 예산'), h('strong', {}, won(st.budget))),
     sourceLine(),
-    h('div', { class: 'end' }, h('button', { class: 'go line', disabled: !stops.length, onclick: () => { ui.leg = 0; ui.mode = null; goStep('map'); } }, '지도와 이동'), h('button', { class: 'go', onclick: () => goStep('spend') }, '어디에 쓸지 보기')))];
+    h('div', { class: 'end' }, h('button', { class: 'go line', disabled: !stops.length, onclick: () => { ui.leg = 0; ui.mode = null; ui.focus = false; goStep('map'); } }, '지도와 이동'), h('button', { class: 'go', onclick: () => goStep('spend') }, '어디에 쓸지 보기')))];
 }
 const usedIds = () => new Set(st.plan.flat().map((x) => x.spot.id));
 async function swap(i) {
@@ -276,46 +277,29 @@ function drawnMap(stops) {
       s('circle', { cx: -26, cy: -26, r: 13, fill: '#1D2A44' }), s('text', { x: -26, y: -21, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, fill: '#fff' }, p.i + 1),
       s('text', { y: 46, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, fill: '#1D2A44', stroke: '#FFF8E8', 'stroke-width': 5, 'paint-order': 'stroke' }, name)); }));
 }
-let kakaoReady = null;
-function loadKakao() {
-  return kakaoReady ||= new Promise((ok, no) => {
-    const tag = h('script', { src: `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(config.kakaoKey)}&autoload=false`, onload: () => (window.kakao?.maps ? window.kakao.maps.load(ok) : no(new Error())), onerror: () => no(new Error()) });
-    document.head.append(tag);
-  }).catch((e) => { kakaoReady = null; throw e; });
-}
-// 카카오는 지도를 새로 만들 때마다 1건으로 센다. 한 번 만든 지도를 계속 다시 써서 호출을 아낀다.
-let live = null, liveJob = null;
-async function openLive() {
-  await loadKakao();
-  const { ok } = await call('/api/map-permit', { method: 'POST' });
-  if (!ok) throw new Error('LIMIT');
-  const { maps } = window.kakao, el = h('div', { style: 'width:100%;height:100%' });
-  document.querySelector('.map')?.replaceChildren(el);
-  return { el, map: new maps.Map(el, { center: new maps.LatLng(...REGIONS[regionOfDay(st.day)].center), level: 5 }), marks: [], key: '' };
-}
-async function realMap(box, stops) {
+// 실제 지도. 열지 못하거나 하루 한도를 넘으면 그림 지도로 바꾼다.
+let pins = [];
+async function realMap(stops, leg) {
   try {
-    live ||= await (liveJob ||= openLive().finally(() => { liveJob = null; }));
-    if (!box.isConnected) return;
-    box.replaceChildren(live.el);
-    const { maps } = window.kakao, { map } = live, key = JSON.stringify(stops.map((x) => [x.spot.id, x.cat]));
-    map.relayout();
-    if (live.key === key) return;
-    live.marks.forEach((m) => m.setMap(null)); live.marks = []; live.key = key;
-    const bounds = new maps.LatLngBounds(), path = [];
-    stops.forEach((x, i) => {
-      if (!x.spot.lat) return;
-      const pos = new maps.LatLng(x.spot.lat, x.spot.lng); path.push(pos); bounds.extend(pos);
-      live.marks.push(new maps.CustomOverlay({ map, position: pos, yAnchor: 1.1, content: h('div', { style: `background:${CATS[x.cat].ink};color:#fff;font-weight:700;border-radius:12px;padding:4px 10px;border:2px solid #fff` }, `${i + 1}. ${x.spot.name}`) }));
+    await showMap({
+      box: () => (st.step === 'map' ? document.getElementById('realmap') : null), key: config.kakaoKey, center: REGIONS[regionOfDay(st.day)].center,
+      permit: async () => (await call('/api/map-permit', { method: 'POST' })).ok, stops, here: ui.here, leg, focusLeg: ui.focus, link: kakaoPlace,
     });
-    live.marks.push(new maps.Polyline({ map, path, strokeWeight: 5, strokeColor: '#D9381E', strokeStyle: 'shortdash' }));
-    if (path.length > 1) map.setBounds(bounds); else if (path[0]) map.setCenter(path[0]);
+    if (pins.length) setPins(pins, kakaoPlace, leg); else setPins([]);
   } catch (e) {
     if (st.step !== 'map' || !ui.real) return;
     ui.real = false;
     ui.mapNote = e.message === 'LIMIT' ? '오늘 실제 지도를 볼 수 있는 횟수를 다 써서 그림 지도로 보여 드려요. 길 안내는 카카오맵 버튼으로 계속 쓸 수 있어요.' : `카카오맵을 열지 못했어요. 카카오 개발자사이트에서 카카오맵 사용 설정이 ON인지, JavaScript SDK 도메인에 ${location.origin} 이 있는지 확인해 주세요.`;
     draw();
   }
+}
+const showPins = (list) => { pins = list; if (ui.real) setPins(pins, kakaoPlace, legs()[ui.leg] || legs()[0]); };
+// 하루 일정을 카카오맵 길찾기 하나로 연다. 경유지는 5개까지 넣을 수 있다.
+function wholeDay(stops) {
+  const p = [ui.here, ...stops.map((x) => x.spot)].filter((x) => x?.lat);
+  if (p.length < 3 || p.length > 7) return null;
+  const far = p.slice(1).some((x, i) => distanceKm(p[i], x) > 1.5);
+  return out(`https://map.kakao.com/link/by/${far ? 'car' : 'walk'}/${p.map(kakaoPoint).join('/')}`, `하루 코스 한 번에 길 안내 (${far ? '자동차' : '도보'})`);
 }
 const kmText = (km) => (km < 1 ? `${Math.round(km * 100) * 10}m` : `${km.toFixed(1)}km`);
 
@@ -328,17 +312,20 @@ function legs() {
 }
 function mapView() {
   const stops = st.plan[st.day], list = legs(), leg = list[ui.leg] || list[0];
-  const box = h('div', { class: 'map' });
-  if (ui.real && config.kakaoKey) setTimeout(() => realMap(box, stops)); else box.append(drawnMap(stops));
+  ui.real ??= Boolean(config.kakaoKey); // 키가 있으면 실제 지도를 먼저 보여 준다.
+  const box = h('div', { class: 'map', id: ui.real ? 'realmap' : null });
+  pins = [];
+  if (ui.real) { box.append(h('p', {}, '지도를 여는 중')); setTimeout(() => realMap(stops, leg)); } else box.append(drawnMap(stops));
   const panel = h('div', { class: 'list', 'aria-live': 'polite' });
   if (leg) { const near = leg.from.lat && leg.to.lat && distanceKm(leg.from, leg.to) < 1.2; ui.mode ||= near ? 'walk' : 'bus'; legPanel(panel, leg, ui.mode); }
   return [top('지도와 이동', () => goStep('plan')), dayTabs(), h('main', { class: 'body' },
     config.kakaoKey && h('div', { class: 'mode' }, press(!ui.real, '그림 지도', () => { ui.real = false; draw(); }, 'small'), press(ui.real, '실제 지도', () => { ui.real = true; ui.mapNote = ''; draw(); }, 'small')),
     ui.mapNote && h('p', { class: 'note warn', role: 'status' }, ui.mapNote),
-    box, !ui.real && h('p', { class: 'soft' }, '그림 지도는 순서를 보는 용도예요. 거리와 길은 카카오맵에서 확인해 주세요.'),
+    box, h('p', { class: 'soft' }, ui.real ? '번호를 누르면 장소가 보여요. 선은 순서를 나타내며 실제 길은 아니에요.' : '그림 지도는 순서를 보는 용도예요. 거리와 길은 카카오맵에서 확인해 주세요.'),
+    ui.real && ui.focus && h('button', { class: 'small', onclick: () => { ui.focus = false; draw(); } }, '하루 전체 보기'), wholeDay(stops),
     h('button', { class: 'small', onclick: locate }, ui.here ? '내 위치 다시 찾기' : '지금 내 위치에서 출발하기'),
     leg && [h('h2', {}, '구간별 이동 방법'),
-      h('div', { class: 'row' }, list.map((l, i) => h('button', { class: 'small', 'data-l': i, 'aria-pressed': String(l === leg), style: 'white-space:normal;text-align:left', onclick: () => { ui.leg = i; ui.mode = null; draw(`[data-l="${i}"]`); } }, `${l.from.name} → ${l.to.name}`))),
+      h('div', { class: 'row' }, list.map((l, i) => h('button', { class: 'small', 'data-l': i, 'aria-pressed': String(l === leg), style: 'white-space:normal;text-align:left', onclick: () => { ui.leg = i; ui.mode = null; ui.focus = true; draw(`[data-l="${i}"]`); } }, `${l.from.name} → ${l.to.name}`))),
       h('div', { class: 'mode' }, Object.entries(MODES).map(([k, name]) => h('button', { class: 'small', 'data-m': k, 'aria-pressed': String(k === ui.mode), onclick: () => { ui.mode = k; draw(`[data-m=${k}]`); } }, name))), panel],
     h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => goStep('spend') }, '어디에 쓸지 보기')))];
 }
@@ -346,7 +333,7 @@ function locate(e) {
   const b = e.currentTarget;
   if (!navigator.geolocation) return alertBox('이 브라우저에서는 위치를 찾을 수 없어요');
   b.disabled = true; b.textContent = '위치를 찾는 중';
-  navigator.geolocation.getCurrentPosition((p) => { ui.here = { name: '내 위치', lat: p.coords.latitude, lng: p.coords.longitude }; ui.leg = 0; ui.mode = null; if (st.step === 'map') draw(); say('내 위치를 찾았어요'); },
+  navigator.geolocation.getCurrentPosition((p) => { ui.here = { name: '내 위치', lat: p.coords.latitude, lng: p.coords.longitude }; ui.leg = 0; ui.mode = null; ui.focus = false; if (st.step === 'map') draw(); say('내 위치를 찾았어요'); },
     (err) => { if (st.step === 'map') draw(); alertBox(err.code === 1 ? '위치 사용을 허용해 주세요. 휴대폰에서는 https 주소로 열어야 해요.' : '위치를 찾지 못했어요. 잠시 뒤 다시 해 주세요.'); }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
 }
 async function legPanel(panel, { from, to }, mode) {
@@ -364,15 +351,18 @@ async function legPanel(panel, { from, to }, mode) {
     if (mode === 'bus') {
       const r = await call(`/api/bus?from=${from.lat.toFixed(6)},${from.lng.toFixed(6)}&to=${to.lat.toFixed(6)},${to.lng.toFixed(6)}`);
       if (stale()) return;
+      showPins(r.buses.slice(0, 1).flatMap((b) => [{ ...b.onAt, label: '타는 곳', name: b.on, sub: `${b.no}번 타는 곳` }, { ...b.offAt, label: '내리는 곳', name: b.off, sub: `${b.no}번 내리는 곳` }]));
       return put(r.buses.length ? r.buses.map((b) => h('div', {}, h('b', {}, `${b.no}번`), b.wait ? `, ${b.wait}분 뒤 도착 예정` : '', h('br'), `${b.on}(걸어서 ${b.onM}m)에서 타고 ${b.count}정거장 뒤 ${b.off}에서 내려요`)) : h('p', {}, '한 번에 가는 버스를 찾지 못했어요. 갈아타는 길은 카카오맵에서 확인해 주세요.'), link, h('p', { class: 'src' }, '버스 자료: 국토교통부 TAGO'));
     }
     if (mode === 'car') {
       const r = await call(`/api/parking?at=${to.lat.toFixed(6)},${to.lng.toFixed(6)}`);
       if (stale()) return;
+      showPins(r.items.map((x) => ({ ...x, label: 'P', sub: '주차장' })));
       return put(head, !r.ready ? h('p', {}, '주차장 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`${to.name}에서 ${kmText(p.m / 1000)}`, p.kind, p.fee, p.slots && `${p.slots}면`].filter(Boolean).join(', '))) : h('p', {}, '근처 주차장을 찾지 못했어요'), link);
     }
     const r = await call(`/api/rental?at=${from.lat.toFixed(6)},${from.lng.toFixed(6)}`);
     if (stale()) return;
+    showPins(r.items.map((x) => ({ ...x, label: '렌터카', sub: '렌터카 업체' })));
     return put(head, !r.ready ? h('p', {}, '렌터카 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`출발지에서 ${kmText(p.m / 1000)}`, p.small && `소형차 ${won(p.small)}`, p.open && p.close && `${p.open}~${p.close}`].filter(Boolean).join(', '), h('br'), /^[\d-]{7,}$/.test(p.tel) && h('a', { href: `tel:${p.tel}` }, p.tel))) : h('p', {}, '근처 업체를 찾지 못했어요'), h('p', { class: 'soft' }, '남은 차와 요금은 업체에 확인해 주세요.'), link);
   } catch (err) { if (!stale()) put(mode === 'bus' ? null : head, h('p', {}, err.message), link); }
 }

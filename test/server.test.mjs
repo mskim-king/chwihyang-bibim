@@ -41,7 +41,7 @@ test('상품권: 이름과 주소가 모두 맞을 때만 목록에 있다고 �
 });
 test('버스: 가는 방향만 찾고, 도착정보 신청이 없어도 동작한다', async () => {
   const go = await json('/api/bus?from=35.815,127.15&to=35.845,127.12');
-  assert.equal(go.body.buses.length, 1); assert.equal(go.body.buses[0].no, '79'); assert.equal(go.body.buses[0].count, 2); assert.equal(go.body.buses[0].wait, null);
+  assert.equal(go.body.buses.length, 1); assert.equal(go.body.buses[0].no, '79'); assert.equal(go.body.buses[0].count, 2); assert.equal(go.body.buses[0].wait, null); assert.deepEqual(go.body.buses[0].onAt, { lat: 35.815, lng: 127.15 });
   assert.equal((await json('/api/bus?from=35.845,127.12&to=35.815,127.15')).body.buses.length, 0);
 });
 test('주차장과 렌터카는 가까운 순서로 나온다', async () => {

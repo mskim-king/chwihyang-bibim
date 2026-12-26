@@ -1,0 +1,113 @@
+"""Streamlit 에서 취향비빔을 실행한다.
+
+화면(public/)은 Streamlit 구성요소로 보여 주고, 기존 Node 서버는 이 컴퓨터 안에서만 켠다.
+화면이 보낸 요청을 파이썬이 받아 Node 서버에 묻고 답을 돌려준다. 인증키는 화면으로 가지 않는다.
+"""
+import atexit
+import json
+import os
+import re
+import socket
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+import nodejs_wheel
+import streamlit as st
+import streamlit.components.v1 as components
+
+ROOT = Path(__file__).resolve().parent
+NODE = Path(nodejs_wheel.__file__).parent / ("node.exe" if os.name == "nt" else "bin/node")
+KEYS = ("DATA_GO_KR_KEY", "KAKAO_JS_KEY", "KAKAO_DAILY_LIMIT", "KAKAO_MONTHLY_LIMIT")
+LIVE = ("onnuri", "local", "parking", "rental")
+PATH = re.compile(r"/api/[a-z-]{1,30}(\?[\w=&.,%-]{0,200})?")
+
+st.set_page_config(page_title="취향비빔", page_icon="🥣", layout="wide")
+st.markdown(
+    """<style>
+    header[data-testid="stHeader"], footer { display: none; }
+    [data-testid="stMainBlockContainer"], .block-container { padding: 0 !important; max-width: none !important; }
+    [data-testid="stVerticalBlock"] { gap: 0 !important; }
+    iframe[title*="bibim"] { display: block; width: 100%; height: 100dvh !important; border: 0; }
+    </style>""",
+    unsafe_allow_html=True,
+)
+
+
+def node_env() -> dict:
+    env = dict(os.environ)
+    try:
+        for key in KEYS:
+            if key in st.secrets:
+                env[key] = str(st.secrets[key])
+    except FileNotFoundError:
+        pass  # Secrets 를 아직 넣지 않았으면 예시 장소로 실행한다.
+    return env
+
+
+def fetch_live(env: dict) -> None:
+    """빠진 자료만 뒤에서 받는다. 서버가 새로 켜지면 파일이 사라지므로 켤 때마다 확인한다."""
+    folder = Path(env.get("LIVE_DIR") or ROOT / "data" / "live")
+    missing = [name for name in LIVE if not (folder / f"{name}.json").exists()]
+    if env.get("DATA_GO_KR_KEY") and missing:
+        subprocess.run([str(NODE), "scripts/fetch-data.mjs", *missing], cwd=ROOT, env=env, check=False)
+
+
+@st.cache_resource(show_spinner="취향비빔을 준비하고 있어요")
+def start_server() -> str:
+    env = node_env()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    env.update(PORT=str(port), HOST="127.0.0.1", EXIT_WITH_PARENT="1")
+    process = subprocess.Popen([str(NODE), "server.mjs"], cwd=ROOT, env=env, stdin=subprocess.PIPE)
+    atexit.register(process.terminate)
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(100):
+        if process.poll() is not None:
+            break
+        try:
+            urllib.request.urlopen(f"{base}/api/config", timeout=2).close()
+            threading.Thread(target=fetch_live, args=(env,), daemon=True).start()
+            return base
+        except OSError:
+            time.sleep(0.1)
+    process.terminate()
+    raise RuntimeError("앱 서버를 켜지 못했습니다. 로그를 확인하세요.")
+
+
+def ask(base: str, request: dict) -> dict:
+    path, method, body = request.get("path"), request.get("method"), request.get("body")
+    if not isinstance(path, str) or not PATH.fullmatch(path) or method not in ("GET", "POST"):
+        return {"ok": False, "body": {"error": "잘못된 요청입니다"}}
+    data = body.encode() if method == "POST" and isinstance(body, str) else (b"" if method == "POST" else None)
+    try:
+        with urllib.request.urlopen(urllib.request.Request(base + path, data=data, method=method), timeout=180) as res:
+            return {"ok": True, "body": json.load(res)}
+    except urllib.error.HTTPError as e:
+        try:
+            return {"ok": False, "body": json.load(e)}
+        except ValueError:
+            return {"ok": False, "body": {}}
+    except (OSError, ValueError):
+        return {"ok": False, "body": {"error": "서버가 답하지 않았어요. 잠시 뒤 다시 해 주세요"}}
+
+
+bibim = components.declare_component("bibim", path=str(ROOT / "public"))
+base = start_server()
+
+# 화면은 아직 답을 받지 못한 요청을 모두 보낸다. 이미 구한 답은 다시 묻지 않는다.
+sent = st.session_state.get("bibim") or []
+wanted = {r["id"]: r for r in sent[:20] if isinstance(r, dict) and isinstance(r.get("id"), str)} if isinstance(sent, list) else {}
+done = {k: v for k, v in st.session_state.get("answers", {}).items() if k in wanted}
+todo = [r for k, r in wanted.items() if k not in done]
+if todo:
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        for request, answer in zip(todo, pool.map(lambda r: ask(base, r), todo)):
+            done[request["id"]] = answer
+st.session_state["answers"] = done
+bibim(answers=done, key="bibim", default=[])

@@ -85,8 +85,10 @@ export const server = http.createServer(async (req, res) => {
 });
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  // 파이썬이 갑자기 꺼져도 서버만 남지 않게, 연결이 끊기면 함께 끈다.
+  if (process.env.EXIT_WITH_PARENT) process.stdin.on('end', () => process.exit(0)).resume();
   const port = Number(process.env.PORT) || 3000;
-  server.listen(port, () => {
+  server.listen(port, process.env.HOST || undefined, () => {
     console.log(`취향비빔: http://localhost:${port}`);
     if (!serviceKey()) console.log('DATA_GO_KR_KEY 가 없어 예시 장소로 실행합니다. .env.example 을 참고하세요.');
   });

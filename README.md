@@ -44,6 +44,19 @@ Node.js 18.17 이상이 필요합니다. 따로 설치할 패키지는 없습니
 
 **`.env`는 깃허브에 올리지 마세요.** `.gitignore`에 이미 들어 있습니다. 공공데이터 인증키는 서버에서만 쓰고 브라우저로 보내지 않습니다.
 
+## Streamlit Community Cloud에 올리기
+
+1. [share.streamlit.io](https://share.streamlit.io)에서 깃허브로 로그인하고 **Create app**을 누릅니다.
+2. 저장소 `mskim-king/chwihyang-bibim`, 브랜치 `main`, 파일 `streamlit_app.py`를 고릅니다.
+3. **Advanced settings**의 **Secrets**에 `.streamlit/secrets.toml.example`과 같은 모양으로 키를 넣고 배포합니다.
+4. 배포된 주소(`https://이름.streamlit.app`)를 카카오 개발자사이트의 **JavaScript SDK 도메인**에 추가합니다.
+
+내 컴퓨터에서는 `pip install -r requirements.txt` 뒤 `streamlit run streamlit_app.py`로 실행합니다. Node.js는 함께 설치됩니다.
+
+- 12시간 동안 방문이 없으면 앱이 잠들고, 다시 켜면 저장한 파일이 사라질 수 있습니다. 가맹점, 주차장, 렌터카 자료는 켜질 때 자동으로 다시 받습니다.
+- 사용 횟수 기록도 그때 0부터 다시 셉니다. 카카오의 유료 API 사용 설정은 켜지 마세요.
+- 서버가 미국에 있어 공공데이터 연결이 끊길 수 있습니다. 점검 화면에서 확인하세요.
+
 ## 쓰는 자료
 
 | 자료 | 쓰는 곳 |

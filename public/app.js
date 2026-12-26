@@ -1,5 +1,6 @@
 import { REGIONS, CATS } from './regions.js';
 import { AREAS, ICON, MOON, SCENE } from './art.js';
+import { call } from './bridge.js';
 import { showMap, setPins } from './kakaomap.js';
 import { buildDay, candidates, splitBudget, estimate, distanceKm } from './plan.js';
 
@@ -26,13 +27,6 @@ const s = (tag, attrs, ...kids) => make(document.createElementNS(SVG, tag), attr
 const icon = (cat, size = 38, color = CATS[cat]?.ink || '#5B3A8C') => s('svg', { viewBox: '0 0 38 36', width: size, height: size, 'aria-hidden': 'true' }, s('path', { d: ICON[cat], fill: color }));
 const won = (v) => v.toLocaleString('ko-KR') + '원';
 const say = (t) => { $live.textContent = ''; setTimeout(() => { $live.textContent = t; }, 30); };
-async function call(url, options) {
-  let res;
-  try { res = await fetch(url, options); } catch { throw new Error('인터넷 연결을 확인해 주세요'); }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error || '자료를 가져오지 못했습니다');
-  return body;
-}
 const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ---------- 상태 ----------
@@ -398,7 +392,7 @@ function checkView() {
     } catch (e) { list.replaceChildren(h('li', {}, e.message)); }
   };
   run();
-  return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (.env 의 DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (.env 의 KAKAO_JS_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
+  return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (설정 이름: DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (설정 이름: KAKAO_JS_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
 }
 
 const VIEWS = { region: regionView, days: daysView, taste: tasteView, plan: planView, map: mapView, spend: spendView };

@@ -19,11 +19,11 @@ export function charges(days, { regionOf, cash, usable, info }) {
   });
 }
 
-// 남은 돈을 쓸 곳. 마지막 장소에서 역이나 터미널로 가는 길에 덜 돌아가는 곳부터. 적게 남았으면 상점을 앞에 둔다.
-export function onTheWay(list, from, to, km, won) {
+// 남은 돈을 쓸 곳. 마지막 장소에서 역이나 터미널로 가는 길에 덜 돌아가는 곳부터.
+export function onTheWay(list, from, to, km) {
   const extra = (x) => (from ? km(from, x) : 0) + (to ? km(x, to) - (from ? km(from, to) : 0) : 0);
   return list.map((x) => ({ x, away: Math.max(0, extra(x)), near: from ? km(from, x) : null }))
-    .sort((a, b) => (won && won < 10000 ? (b.x.cat === 'shop') - (a.x.cat === 'shop') : 0) || a.away - b.away);
+    .sort((a, b) => a.away - b.away);
 }
 
 // 여행비 환급 어림. 하루 예산에는 숙박비와 교통비가 없어 실제보다 적게 나올 수 있다.

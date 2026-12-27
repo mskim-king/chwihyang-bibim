@@ -1109,7 +1109,7 @@ async function findLeft(f) {
   try {
     f.day = st.plan.map((_, d) => d).filter((d) => regionOfDay(d) === f.region).at(-1);
     const last = [...st.plan[f.day]].reverse().find((x) => x.spot.lat)?.spot, gate = f.region === st.region ? started() : null;
-    const all = (await loadSpots(f.region)).spots.filter((x) => x.lat && isShop(x, x.cat) && !inPlan(x)), order = onTheWay(all, last, gate, distanceKm, f.won), found = [];
+    const all = (await loadSpots(f.region)).spots.filter((x) => x.lat && isShop(x, x.cat) && !inPlan(x)), order = onTheWay(all, last, gate, distanceKm), found = [];
     for (let i = 0; i < Math.min(order.length, 120) && found.length < 6; i += 40) {
       const part = order.slice(i, i + 40), ask = part.map(({ x }) => x).filter((x) => !benefitBy[x.id]);
       if (ask.length) await askBenefits(f.region, ask);

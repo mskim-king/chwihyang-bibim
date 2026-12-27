@@ -102,6 +102,26 @@ function sourceLine() {
   return h('p', { class: 'src' }, `장소 자료: 한국관광공사 국문 관광정보 (${localDate(new Date(now.at))} 받음)`);
 }
 
+// ---------- 축제 ----------
+const festBy = {}, md = (d) => `${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일`;
+const term = (x) => (x.start === x.end ? md(x.start) : `${md(x.start)}~${md(x.end)}`);
+const festSpot = (x) => ({ id: x.id, cat: 'act', name: x.name, addr: x.addr || x.place || '', lat: x.lat, lng: x.lng, tel: x.tel, image: x.image, kind: `축제, ${term(x)}` });
+// 그날 열리는 축제를 보여 주고, 다가오는 축제와 예전에 이맘때 열리던 축제는 눌러서 보게 한다.
+function festBox(region, date, add) {
+  const key = `${region} ${date}`, f = festBy[key];
+  if (!f) { festBy[key] = { wait: true }; call(`/api/festivals?region=${region}&from=${date}&days=1`).then((r) => { festBy[key] = r; if (['plan', 'region'].includes(st.step) && !$sheet.open && (r.now.length || r.soon.length || r.used.length)) draw(); }).catch(() => { delete festBy[key]; festBy[key] = { now: [], soon: [], used: [] }; }); return null; }
+  if (f.wait || !(f.now.length || f.soon.length || f.used.length)) return null;
+  const name = REGIONS[region].name, show = (x) => openSheet(x.name, placeInfo(festSpot(x), region), h('p', { class: 'soft' }, '날짜가 바뀔 수 있으니 가기 전에 주최 측에 확인해 주세요.'), add && x.start <= date && x.end >= date && !inPlan(festSpot(x)) && h('button', { class: 'go', onclick: () => addToDay(festSpot(x)) }, '이날 일정에 추가'));
+  const row = (x) => h('button', { class: 'found', onclick: () => show(x) }, h('b', {}, x.name), h('br'), h('span', { class: 'soft' }, [term(x), x.place || x.addr.replace(/^(전북특별자치도|전라북도|전북)\s*/, '')].filter(Boolean).join(', ')));
+  const more = () => openSheet(`${name} 축제`,
+    f.now.length > 0 && [h('h3', {}, `${md(date)}에 열려요`), f.now.map(row)],
+    f.soon.length > 0 && [h('h3', {}, '두 달 안에 열려요'), f.soon.map(row)],
+    f.used.length > 0 && [h('h3', {}, '예전에 이맘때 열리던 축제'), h('p', { class: 'soft' }, '2017년 무렵 전북특별자치도 자료예요. 지금도 열리는지, 날짜가 언제인지는 시군에 확인하세요.'), h('ul', { class: 'list' }, f.used.map((x) => h('li', {}, `${x.name} (${x.year}년 ${x.month}월, ${x.place})`)))],
+    h('p', { class: 'src' }, '축제 자료: 한국관광공사 행사정보, 전국문화축제표준데이터, 전북특별자치도 문화축제정보'));
+  return h('div', { class: 'note yolk' }, h('strong', {}, f.now.length ? `${md(date)}, ${name}에서 축제가 열려요` : `${md(date)}에 확인된 ${name} 축제는 없어요`),
+    f.now.slice(0, 2).map(row), (f.now.length > 2 || f.soon.length > 0 || f.used.length > 0) && h('button', { class: 'small', onclick: more }, f.now.length > 2 ? `축제 ${f.now.length}개 모두 보기` : f.soon.length ? `다가오는 축제 ${f.soon.length}개 보기` : '이맘때 열리던 축제 보기'));
+}
+
 // ---------- 1. 지역 ----------
 function regionView() {
   const r = REGIONS[st.region], mine = st.want.filter((w) => w.region === st.region).length;
@@ -113,6 +133,7 @@ function regionView() {
   return [top('전북 어디로 갈까?'), map, h('main', { class: 'body' },
     h('div', { class: 'g5' }, Object.entries(REGIONS).map(([id, x]) => h('button', { class: 'pick low', 'data-r': id, 'aria-pressed': String(id === st.region), onclick: () => choose(id) }, x.name))),
     h('div', { class: 'note yolk' }, h('strong', {}, `${r.name}, ${r.line}`), h('span', {}, `먹거리 ${r.eatText}`), h('span', {}, `볼거리 ${r.seeText}`)),
+    festBox(st.region, st.date, false),
     h('div', { class: 'end' }, h('button', { class: 'go line', onclick: () => openAll('want') }, mine ? `고른 곳 ${mine}곳` : '가고 싶은 곳 고르기'), h('button', { class: 'go', onclick: () => goStep('days') }, '여행하기')),
     h('button', { class: 'small', onclick: () => openThrift() }, `${r.name} 할인 정보 미리 보기`),
     h('p', { class: 'src' }, h('button', { onclick: () => { location.hash = 'check'; } }, '공공데이터 연결 점검')))];
@@ -192,6 +213,7 @@ function planView() {
           h('span', { class: `cash${n ? ' like' : ''}` }, `예산 ${won(cashFor(x.cat))}${n ? `, 내 취향 ${n}번` : ''}`), h('span', { class: 'row' }, hotTag(x.spot), passTag(x.spot, regionOfDay(st.day)), benefitTag(x.spot.id))),
         h('button', { class: 'small', 'data-w': i, 'aria-label': `${x.spot.name} 바꾸기`, onclick: () => swap(i) }, '바꾸기'));
     })) : h('p', {}, '이날 일정이 비어 있어요. 장소를 추가해 보세요.'),
+    festBox(regionOfDay(st.day), dateOfDay(st.day), true),
     h('div', { class: 'two' }, h('button', { class: 'small', onclick: () => openFood() }, '맛집 찾기'), h('button', { class: 'small', onclick: () => openAll('add') }, '장소 더 보기')),
     h('div', { class: 'sum' }, h('span', {}, '이날 한 사람 예산'), h('strong', {}, won(st.budget))),
     h('button', { class: 'small', onclick: () => openThrift() }, `${REGIONS[regionOfDay(st.day)].name} 알뜰하게 여행하기`),

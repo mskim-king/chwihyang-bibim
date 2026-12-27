@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { loadEnv, ROOT } from './lib/env.mjs';
 import { getSpots, getDetail } from './lib/tour.mjs';
 import { popularOf, withRanks } from './lib/popular.mjs';
+import { festivalsOf } from './lib/festival.mjs';
 import { reviewsOf, restKey } from './lib/review.mjs';
 import { benefitsFor } from './lib/benefit.mjs';
 import { directBuses, nearby } from './lib/transport.mjs';
@@ -61,6 +62,11 @@ const api = {
     out.spots = dedupe(out.spots, r, out.merged);
     const p = await popularOf(r);
     return { ...out, spots: withRanks(out.spots, p, r), popular: p.ready ? p.month : null };
+  },
+  'GET /api/festivals': async (q) => {
+    const r = region(q), from = q.get('from') || '', days = Number(q.get('days'));
+    if (!/^20\d\d-\d\d-\d\d$/.test(from) || Number.isNaN(Date.parse(from)) || ![1, 2, 3].includes(days)) throw new BadInput('날짜가 올바르지 않습니다');
+    return serviceKey() ? festivalsOf(r, from, days) : { ready: false, now: [], soon: [], used: [], sources: {} };
   },
   'POST /api/benefits': async (q, req) => {
     const r = region(q), body = await readBody(req);

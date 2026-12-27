@@ -20,10 +20,14 @@ const blog = (q) => ({ meta: { total_count: 1234 }, documents: q === '없는집'
 export const mock = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://m'), q = u.searchParams, p = u.pathname; seen.push(p);
   const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+  if (p === '/oas/docs' && q.get('namespace') === '15175138/v1') return json({ paths: { '/15175138/v1/uddi:fest': { get: { summary: '전북특별자치도_문화축제정보_20171231' } } } });
   if (p === '/oas/docs') return json({ paths: { '/3060079/v1/uddi:old': { get: { summary: '가맹점 현황_20250731' } }, '/3060079/v1/uddi:new': { get: { summary: '가맹점 현황_20261031' } } } });
   if (p === '/v2/search/blog') return req.headers.authorization === `KakaoAK ${REST}` ? json(blog(q.get('query'))) : json({ message: 'bad' }, 401);
   if (q.get('serviceKey') !== KEY) { res.writeHead(200); return res.end('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'); }
   if (p.endsWith('/areaBasedList2')) return json(tour(q));
+  if (p.endsWith('/searchFestival2')) return json(wrap([{ contentid: '900', contenttypeid: '15', title: '전주 겨울빛축제', addr1: '전북특별자치도 전주시 완산구 태조로 44', eventstartdate: '20270102', eventenddate: '20270110', mapx: '127.15', mapy: '35.815', tel: '<b>063-1</b>' }, { contentid: '901', contenttypeid: '15', title: '진안 봄축제', addr1: '전북특별자치도 진안군 진안읍 1', eventstartdate: '20270401', eventenddate: '20270403', mapx: '127.4', mapy: '35.8' }]));
+  if (p.endsWith('fstvl_api')) return json({ header: { resultCode: '00' }, body: { items: { item: [{ fstvlNm: '2027년 제3회 전주겨울빛축제', opar: '경기전 앞', fstvlStartDate: '2027-01-02', fstvlEndDate: '2027-01-10', fstvlCo: '빛 전시', mnnstNm: '전주시', rdnmadr: '전북특별자치도 전주시 완산구 태조로 44' }, { fstvlNm: '한옥 눈꽃축제', opar: '향교', fstvlStartDate: '2027-01-20', fstvlEndDate: '2027-01-21', mnnstNm: '전주시', insttNm: '전북특별자치도 전주시', rdnmadr: '' }] }, totalCount: 2 } });
+  if (p === '/api/15175138/v1/uddi:fest') return json({ data: [{ 축제명: '전주단오축제', 개최장소: '덕진공원', 축제시작일자: '2017-05-30', 축제종료일자: '2017-05-31', 소재지: '전주시 덕진구 기린대로 451' }, { 축제명: '거꾸로축제', 개최장소: 'x', 축제시작일자: '2017-05-30', 축제종료일자: '2017-03-12', 소재지: '전주시 덕진구 1' }], totalCount: 2 });
   if (p.endsWith('/detailCommon2')) return json(wrap([{ contentid: q.get('contentId'), overview: `오래된 곳이에요.<br>${'천천히 둘러보기 좋아요. '.repeat(12)}` }]));
   if (p.endsWith('/detailImage2')) return json(wrap([1, 2].map((n) => ({ originimgurl: `http://tong.visitkorea.or.kr/${n}.jpg` })).concat({ originimgurl: 'https://evil.test/x.jpg' })));
   if (p.endsWith('/detailIntro2') && q.get('contentTypeId') === '12') return json(wrap([{ usetime: '09:00~18:00', restdate: '연중무휴', parking: '가능' }]));

@@ -30,3 +30,7 @@ test('해마다 달이 바뀐 축제는 가장 최근 기록의 날짜로만 알
   assert.equal(pickFestivals(all, old, 'buan', '2027-05-28', 1).used.length, 0);
   assert.deepEqual(pickFestivals(all, old, 'buan', '2027-06-15', 1).used.map((x) => [x.name, x.year]), [['2026 부안단오', '2026']]);
 });
+test('옛 자료의 오타와 바뀐 이름도 같은 축제로 본다', () => {
+  const now = mergeFestivals([f('1', '익산천만송이국화축제', '2026-10-23', '2026-11-01', { region: 'iksan' })], []), old = [f('', '천만송이 축화축제', '2017-10-27', '2017-11-05', { region: 'iksan' })];
+  assert.deepEqual(names(pickFestivals(now, old, 'iksan', '2027-10-25', 1).used), ['익산천만송이국화축제']);
+});

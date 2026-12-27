@@ -396,7 +396,7 @@ function browseView() {
 // 관광공사 자료(사진, 메뉴)와 카카오 장소 검색(위치, 전화)을 한 화면에서 보여 준다.
 const KINDS = { FD6: '맛집', CE7: '카페', street: '노점', '': '모두' };
 // 노점은 카카오맵에 정해진 종류가 없어 이름과 업종에 이런 말이 있는 곳을 모은다.
-const STREET = ['포장마차', '야시장', '길거리음식', '호떡', '붕어빵', '분식'], STREET_OK = /포장마차|야시장|길거리|노점|호떡|붕어빵|꽈배기|분식|떡볶이|핫도그|닭꼬치|토스트|간식|도넛|푸드트럭|튀김|순대|어묵/;
+const STREET = ['포장마차', '야시장', '닭꼬치', '호떡', '붕어빵', '분식'], STREET_OK = /포장마차|야시장|길거리|노점|호떡|붕어빵|꽈배기|분식|떡볶이|핫도그|닭꼬치|토스트|간식|도넛|푸드트럭|튀김|순대|어묵/;
 const CAT_OF = { FD6: 'eat', CE7: 'rest', AT4: 'see', CT1: 'act', MT1: 'shop' };
 function openFood({ q = '', kind = 'FD6', base, fix = null } = {}) {
   const at = st.plan[st.day].findIndex((x) => x.spot.lat), from = st.step === 'food' ? ui.food?.back || 'plan' : st.step;
@@ -423,7 +423,7 @@ async function runFood(page = 1) {
     else if (f.kind === 'street') try {
       const permit = async () => (await call('/api/search-permit', { method: 'POST' })).ok, radius = base.near ? 5000 : 20000;
       const got = await Promise.all((f.q ? [f.q] : STREET).map((q) => searchPlaces({ key: config.kakaoKey, q, group: '', center: [base.lat, base.lng], radius, near: true, permit }).catch((e) => { if (e.message === 'LIMIT') throw e; return { items: [] }; })));
-      const list = got.flatMap((x) => x.items).filter((x) => STREET_OK.test(`${x.place_name} ${x.category_name}`) && !/학원|주유|마트|편의점/.test(x.category_name)).map((x) => ({ ...fromKakao(x, 'eat'), cat: 'eat' })).filter((x) => x.lat && x.addr.includes(r.name));
+      const list = got.flatMap((x) => x.items).filter((x) => STREET_OK.test(`${x.place_name} ${x.category_name}`) && !/학원|주유|마트|편의점|관리운영|커피전문점/.test(x.category_name)).map((x) => ({ ...fromKakao(x, 'eat'), cat: 'eat' })).filter((x) => x.lat && x.addr.includes(r.name));
       f.list = list.filter((x, i) => list.findIndex((y) => y.id === x.id) === i).sort((a, b) => distanceKm(base, a) - distanceKm(base, b)).slice(0, 25);
     } catch (e) { f.note = e.message === 'LIMIT' ? '오늘 카카오 장소 검색 횟수를 다 썼어요. 내일 다시 열려요.' : '카카오 장소 검색을 열지 못했어요. 잠시 뒤 다시 해 주세요.'; }
     else try {

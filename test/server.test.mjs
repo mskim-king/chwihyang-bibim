@@ -130,6 +130,6 @@ test('화면 코드에 카카오맵으로 나가는 링크가 없다', () => {
 test('인기 순위를 아직 신청하지 않았으면 이유를 알려 주고 장소는 그대로 준다', async () => {
   process.env.MOCK_NO_HUB = '1';
   const { body } = await json('/api/spots?region=gunsan'); assert.equal(body.source, 'live'); assert.equal(body.popular, null); assert.ok(body.spots.length > 0);
-  const { popularOf } = await import('../lib/popular.mjs'); assert.match((await popularOf('gunsan')).note, /승인 직후/);
+  const { popularOf } = await import('../lib/popular.mjs'); assert.match((await popularOf('buan')).note, /승인 직후/);
   delete process.env.MOCK_NO_HUB;
 });

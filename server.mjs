@@ -12,6 +12,7 @@ import { runChecks } from './lib/check.mjs';
 import { serviceKey } from './lib/datago.mjs';
 import { take, usageOf } from './lib/usage.mjs';
 import { REGIONS } from './public/regions.js';
+import { dedupe } from './public/same.js';
 
 loadEnv();
 const PUBLIC = path.join(ROOT, 'public');
@@ -54,8 +55,9 @@ const api = {
     return reviewsOf(r, name);
   },
   'GET /api/spots': async (q) => {
-    const r = region(q), out = await getSpots(r);
+    const r = region(q), out = { ...await getSpots(r) };
     if (out.source !== 'live') return out;
+    out.spots = dedupe(out.spots, r);
     const p = await popularOf(r);
     return { ...out, spots: withRanks(out.spots, p, r), popular: p.ready ? p.month : null };
   },

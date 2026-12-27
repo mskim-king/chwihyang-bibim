@@ -2,6 +2,7 @@ import { REGIONS, CATS } from './regions.js';
 import { AREAS, ICON, MOON, SCENE } from './art.js';
 import { call } from './bridge.js';
 import { showMap, setPins, showPlaces, searchPlaces } from './kakaomap.js';
+import { samePlace } from './same.js';
 import { buildDay, candidates, splitBudget, estimate, distanceKm } from './plan.js';
 
 const $app = document.getElementById('app'), $sheet = document.getElementById('sheet'), $live = document.getElementById('live');
@@ -168,7 +169,10 @@ const live = (p) => (p.rank ? p : Object.values(spotsBy).flatMap((x) => x.spots)
 const hotTag = (p) => { const x = live(p); return x.rank ? h('span', { class: 'tag hot' }, `티맵 인기 ${x.rank}위${x.gu ? ` (${x.gu})` : ''}`) : null; };
 const bare = (name, region) => name.replace(/\(.*?\)|\[.*?\]|[^0-9a-zA-Z가-힣]/g, '').replace(new RegExp(`^${REGIONS[region].name}(시|군)?(?=.{2})`), '');
 // 카카오에서 찾았거나 직접 적은 곳이 관광공사 자료에도 있으면 그 소개글과 사진을 쓴다.
-const twin = (p, region) => (/^\d+$/.test(p.id) ? p : spotsBy[region]?.spots.find((x) => /^\d+$/.test(x.id) && bare(x.name, region) === bare(p.name, region) && (!p.lat || distanceKm(p, x) < 1)));
+const twin = (p, region) => (/^\d+$/.test(p.id) ? p : spotsBy[region]?.spots.find((x) => /^\d+$/.test(x.id) && (samePlace(p, x) || (bare(x.name, region) === bare(p.name, region) && (!p.lat || distanceKm(p, x) < 1)))));
+// 관광공사 자료에도 있는 곳이면 정보가 많은 그쪽으로 바꿔 같은 곳이 두 번 나오지 않게 한다.
+const merge = (list, spots, shown) => { const seen = new Set(shown.map((x) => x.id)); return list.map((x) => spots.find((y) => samePlace(x, y)) || x).filter((x) => !seen.has(x.id) && seen.add(x.id)); };
+const inPlan = (p) => Boolean(st.plan) && st.plan.flat().some((x) => samePlace(x.spot, p));
 function picture(stop, size) {
   const c = CATS[stop.cat], box = h('span', { class: 'pic', style: `background:${c.tint}` });
   if (stop.spot.image) box.append(h('img', { src: stop.spot.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: () => box.replaceChildren(icon(stop.cat, size)) }));
@@ -287,8 +291,8 @@ async function findMore(a) {
   if (!a.q || !config.kakaoKey) return;
   try {
     const got = await searchPlaces({ key: config.kakaoKey, q: a.q.includes(r.name) ? a.q : `${r.name} ${a.q}`, group: '', center: r.center, radius: 20000, near: false, page: 1, permit: async () => (await call('/api/search-permit', { method: 'POST' })).ok });
-    const names = new Set((spotsBy[a.region]?.spots || []).map((x) => bare(x.name, a.region)));
-    a.kakao = got.items.map((x) => fromKakao(x, 'see')).filter((x) => x.lat && x.addr.includes(r.name) && !names.has(bare(x.name, a.region)));
+    const spots = spotsBy[a.region]?.spots || [], word = a.q.replace(/\s/g, '');
+    a.kakao = merge(got.items.map((x) => fromKakao(x, 'see')).filter((x) => x.lat && x.addr.includes(r.name)), spots, spots.filter((x) => x.name.replace(/\s/g, '').includes(word)));
   } catch { a.note = '카카오맵에서는 찾지 못했어요. 잠시 뒤 다시 해 주세요.'; }
   if (ui.all === a && st.step === 'browse') draw();
 }
@@ -299,7 +303,7 @@ function browseView() {
     if (!a.error) loadSpots(a.region).catch((e) => { a.error = e.message; }).then(() => { if (st.step === 'browse') draw(); });
     return [top(title, back), h('main', { class: 'body' }, h('p', { role: 'status' }, a.error || '장소를 불러오는 중'))];
   }
-  const word = a.q.replace(/\s/g, ''), used = st.plan ? usedIds() : new Set(), wanted = new Set(st.want.map((w) => w.spot.id));
+  const word = a.q.replace(/\s/g, ''), wanted = new Set(st.want.map((w) => w.spot.id));
   const hit = got.spots.filter((x) => !word || x.name.replace(/\s/g, '').includes(word)), of = (k) => (k === 'all' ? hit : hit.filter((x) => x.cat === k));
   const star = (x) => { const i = r.featured.findIndex((f) => x.name.replace(/\s/g, '').includes(f.replace(/\s/g, ''))); return i < 0 ? 99 : i; };
   const score = (x) => (x.rank ? x.rank : 200 + star(x) * 2 + (x.image ? 0 : 1));
@@ -307,7 +311,7 @@ function browseView() {
   const change = (patch, focus) => { Object.assign(a, { n: 30 }, patch); draw(focus); };
   const act = (x, cls) => (a.mode === 'want'
     ? h('button', { class: cls, 'data-p': x.id, 'aria-pressed': String(wanted.has(x.id)), 'aria-label': `${x.name} ${wanted.has(x.id) ? '빼기' : '고르기'}`, onclick: () => { toggleWant(a.region, x); if ($sheet.open) { sheetBack = null; $sheet.close(); } draw(`[data-p="${CSS.escape(x.id)}"]`); } }, wanted.has(x.id) ? '골랐어요' : '고르기')
-    : used.has(x.id) ? h('span', { class: 'soft' }, '일정에 있음') : h('button', { class: cls, 'aria-label': `${x.name} 일정에 추가`, onclick: () => addToDay(x) }, '추가'));
+    : inPlan(x) ? h('span', { class: 'soft' }, '일정에 있음') : h('button', { class: cls, 'aria-label': `${x.name} 일정에 추가`, onclick: () => addToDay(x) }, '추가'));
   const info = (x) => openSheet(x.name, placeInfo(x, a.region), act(x, 'go'));
   const row = (x) => h('li', { class: 'stop' }, picture({ cat: x.cat, spot: x }, 36), h('button', { class: 'what', onclick: () => info(x) }, h('strong', {}, x.name), h('span', { class: 'when' }, `${CATS[x.cat].name}${x.addr ? `, ${x.addr.replace(/^(전북특별자치도|전라북도|전북)\s*/, '')}` : ''}`), h('span', { class: 'row' }, hotTag(x), benefitTag(x.id))), act(x, 'small'));
   const input = h('input', { type: 'search', 'aria-label': '장소 이름', placeholder: '장소 이름으로 찾기', maxlength: 40, value: a.q });
@@ -364,8 +368,7 @@ async function runFood(page = 1) {
     }
   } else f.note = '카카오맵 키를 넣으면 이 화면에서 주변 가게를 모두 찾고 지도로 볼 수 있어요.';
   // 같은 가게가 두 번 나오지 않게 관광공사 쪽만 남긴다.
-  const names = new Set(f.tour.map((x) => x.name.replace(/\s/g, '')));
-  f.list = f.list.filter((x) => !names.has(x.name.replace(/\s/g, '')));
+  f.list = merge(f.list, spots, f.tour);
   f.state = 'done';
   if (!here()) return;
   draw(); say(`${f.tour.length + f.list.length}곳을 찾았어요`);
@@ -373,7 +376,7 @@ async function runFood(page = 1) {
   if (ask.length) try { await askBenefits(region, ask); if (here() && ask.some((x) => benefitTag(x.id).length)) draw(); } catch {}
 }
 function foodSheet(p) {
-  const f = ui.food, day = st.plan[st.day], old = f.fix !== null && day[f.fix], has = usedIds().has(p.id);
+  const f = ui.food, day = st.plan[st.day], old = f.fix !== null && day[f.fix], has = inPlan(p);
   const done = (text, i) => { sheetBack = null; $sheet.close(); goStep('plan'); $app.querySelector(`[data-i="${i}"]`)?.focus(); say(text); loadBenefits(); };
   const { near, ...base } = foodBase(f);
   openSheet(p.name, near && p.lat && h('p', {}, h('b', {}, `${base.name}에서 약 ${kmText(distanceKm(base, p))}`)), placeInfo(p),

@@ -78,7 +78,7 @@ def settings_mark() -> str:
     """Secrets 나 서버 코드가 바뀌었는지 알아보는 표시. 바뀌면 서버를 다시 켠다."""
     env = node_env()
     mark = hashlib.sha256(json.dumps([env.get(k) for k in KEYS]).encode())
-    for file in [ROOT / "server.mjs", ROOT / "public" / "regions.js", ROOT / "public" / "plan.js", *sorted((ROOT / "lib").glob("*.mjs")), *sorted((ROOT / "scripts").glob("*.mjs"))]:
+    for file in [ROOT / "server.mjs", ROOT / "public" / "regions.js", ROOT / "public" / "plan.js", ROOT / "public" / "same.js", *sorted((ROOT / "lib").glob("*.mjs")), *sorted((ROOT / "scripts").glob("*.mjs"))]:
         mark.update(file.read_bytes())
     return mark.hexdigest()
 

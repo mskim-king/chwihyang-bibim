@@ -668,6 +668,17 @@ function thriftView() {
 // ---------- 알뜰 숙소 ----------
 const staysBy = {};
 const night = (d) => { const x = st.hotels?.[d]; return x && x.region === regionOfDay(d) ? x.spot : null; };
+// 관광공사 숙소가 적은 시군은 카카오맵 숙소로 채운다. 같은 숙소는 관광공사 쪽만 남긴다.
+async function kakaoStays(region, have) {
+  if (!config.kakaoKey || have.length >= 30) return [];
+  const r = REGIONS[region], out = [], permit = async () => (await call('/api/search-permit', { method: 'POST' })).ok;
+  for (let page = 1; page <= 3; page++) try {
+    const got = await searchPlaces({ key: config.kakaoKey, q: `${r.name} 숙박`, group: 'AD5', center: r.center, radius: 20000, near: false, page, permit });
+    out.push(...got.items.map((x) => ({ ...fromKakao(x, 'rest'), cat: 'rest', type: '32' })).filter((x) => x.lat && x.addr.includes(r.city) && ![...have, ...out].some((y) => samePlace(y, x))));
+    if (!got.more) break;
+  } catch { break; }
+  return out;
+}
 function openHotel() { ui.hotelBack = st.step; ui.hotelN = 20; goStep('hotel'); }
 function hotelRow() {
   if (st.day >= st.stay - 1) return null;
@@ -680,15 +691,15 @@ function hotelSheet(x, region) {
 }
 function hotelView() {
   const planned = Boolean(st.plan), region = planned ? regionOfDay(st.day) : st.region, r = REGIONS[region], date = planned ? dateOfDay(st.day) : st.date, lo = localOf(region, date), got = staysBy[region];
-  if (!got) { staysBy[region] = { wait: true, items: [] }; call(`/api/stays?region=${region}`).then(async (x) => { staysBy[region] = x; for (let i = 0; i < Math.min(x.items.length, 200); i += 40) await askBenefits(region, x.items.slice(i, i + 40)).catch(() => {}); }).catch(() => { staysBy[region] = { ready: false, items: [] }; }).finally(() => { if (st.step === 'hotel' && !$sheet.open) draw(); }); }
+  if (!got) { staysBy[region] = { wait: true, items: [] }; call(`/api/stays?region=${region}`).catch(() => ({ items: [] })).then(async (x) => { x = { ...x, items: [...x.items, ...await kakaoStays(region, x.items)] }; staysBy[region] = x; for (let i = 0; i < Math.min(x.items.length, 200); i += 40) await askBenefits(region, x.items.slice(i, i + 40)).catch(() => {}); }).catch(() => { staysBy[region] = { ready: false, items: [] }; }).finally(() => { if (st.step === 'hotel' && !$sheet.open) draw(); }); }
   const last = planned ? [...st.plan[st.day]].reverse().find((x) => x.spot.lat)?.spot : null, ok = (x) => benefitBy[x.id]?.local.state === 'yes';
   const list = (got?.items || []).map((x) => ({ x, d: last ? distanceKm(last, x) : 0 })).sort((a, b) => ok(b.x) - ok(a.x) || a.d - b.d || a.x.name.localeCompare(b.x.name, 'ko'));
   return [top(`${r.name} 알뜰 숙소`, () => goStep(ui.hotelBack || (planned ? 'plan' : 'region'))), h('main', { class: 'body' },
     list.some(({ x }) => ok(x)) && h('div', { class: 'note yolk' }, h('strong', {}, `지역화폐 되는 숙소 ${list.filter(({ x }) => ok(x)).length}곳`), h('span', {}, lo.rate && !lo.closed ? `${lo.name}으로 내면 ${lo.rate}% 혜택을 받아요. 10만 원이면 약 ${won(lo.rate * 1000)}을 아껴요. 한 달 구매 한도${lo.limit ? `는 ${lo.limit}만 원이에요` : '를 앱에서 확인하세요'}.` : `${lo.name} 할인율을 앱에서 확인하고 충전하세요.`), h('span', {}, '예약 앱이 아니라 숙소에 직접 낼 때 쓸 수 있어요. 예약하기 전에 숙소에 물어보세요.')),
-    !got || got.wait ? h('p', { role: 'status' }, '숙소를 찾는 중') : list.length ? h('ol', { class: 'stops' }, list.slice(0, ui.hotelN || 20).map(({ x, d }) => h('li', { class: 'stop' }, picture({ cat: 'rest', spot: x }, 36), h('button', { class: 'what', onclick: () => hotelSheet(x, region) }, h('strong', {}, x.name), h('span', { class: 'when' }, [last && `${last.name}에서 약 ${kmText(d)}`, x.addr.replace(/^(전북특별자치도|전라북도|전북)\s*/, '')].filter(Boolean).join(', ')), h('span', { class: 'row' }, benefitTag(x.id), starTag(x))), h('button', { class: 'small', onclick: () => hotelSheet(x, region) }, '보기')))) : h('p', {}, '숙소 자료를 받지 못했어요. 잠시 뒤 다시 열어 주세요.'),
+    !got || got.wait ? h('p', { role: 'status' }, '숙소를 찾는 중') : list.length ? h('ol', { class: 'stops' }, list.slice(0, ui.hotelN || 20).map(({ x, d }) => h('li', { class: 'stop' }, picture({ cat: 'rest', spot: x }, 36), h('button', { class: 'what', onclick: () => hotelSheet(x, region) }, h('strong', {}, x.name), h('span', { class: 'when' }, [last && `${last.name}에서 약 ${kmText(d)}`, x.addr.replace(/^(전북특별자치도|전라북도|전북)\s*/, '')].filter(Boolean).join(', ')), h('span', { class: 'row' }, benefitTag(x.id), starTag(x))), h('button', { class: 'small', onclick: () => hotelSheet(x, region) }, '보기')))) : h('p', {}, '찾은 숙소가 없어요. 옆 동네에서 찾아보거나 잠시 뒤 다시 열어 주세요.'),
     list.length > (ui.hotelN || 20) && h('button', { class: 'small', onclick: () => { ui.hotelN = (ui.hotelN || 20) + 20; draw(); } }, `더 보기 (${list.length - (ui.hotelN || 20)}곳 남음)`),
     h('h2', {}, '숙박 할인 챙기기'), stayDeals(region),
-    h('p', { class: 'src' }, `숙소: 한국관광공사 숙박정보. 할인 정보는 ${CHECKED}에 확인했어요.`))];
+    h('p', { class: 'src' }, `숙소: 한국관광공사 숙박정보${list.some(({ x }) => /^k-/.test(x.id)) ? ', 카카오맵' : ''}. 할인 정보는 ${CHECKED}에 확인했어요.`))];
 }
 const stayDeals = (region) => [
   h('div', { class: 'note' }, h('strong', {}, '무료 할인증'), h('span', {}, `전북사랑도민증 가맹점에 숙소도 있어요.${TOUR_CARD.includes(region) ? ` ${REGIONS[region].name}은 디지털 관광주민증으로 할인받는 숙소도 있어요.`.replace('은 디지털', (REGIONS[region].name.charCodeAt(REGIONS[region].name.length - 1) - 44032) % 28 ? '은 디지털' : '는 디지털') : ''} 만드는 방법은 알뜰 여행 안내에 있어요.`)),

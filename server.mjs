@@ -57,7 +57,8 @@ const api = {
   'GET /api/spots': async (q) => {
     const r = region(q), out = { ...await getSpots(r) };
     if (out.source !== 'live') return out;
-    out.spots = dedupe(out.spots, r);
+    out.merged = [];
+    out.spots = dedupe(out.spots, r, out.merged);
     const p = await popularOf(r);
     return { ...out, spots: withRanks(out.spots, p, r), popular: p.ready ? p.month : null };
   },

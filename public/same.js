@@ -40,18 +40,22 @@ const SAME = { iksan: [['맛동순두부', '원조미륵산순두부']], namwon:
 const MALL = /^(롯데|현대|신세계|NC|이마트|홈플러스|세이브존|모다)|백화점|아울렛|몰\s*\S*점$/;
 const score = (s) => (s.image ? 4 : 0) + (s.tel ? 1 : 0) + (s.type === '39' ? 0.5 : s.type === '38' ? 0 : 0.3);
 // 겹치는 장소는 사진과 정보가 더 많은 쪽 하나만 남긴다. 대형 쇼핑몰 안의 매장은 쇼핑몰 하나로 묶는다.
-export function dedupe(spots, region) {
+// log 에는 [지운 이름, 남긴 이름]을 적어 나중에 확인할 수 있게 한다.
+export function dedupe(spots, region, log = []) {
   const flat = (s) => s.replace(/\s/g, ''), drop = new Set();
   for (const group of SAME[region] || []) {
     const [keep, ...rest] = group.map((n) => spots.find((s) => flat(s.name) === flat(n)));
-    if (keep) rest.filter(Boolean).forEach((s) => drop.add(s.id));
+    if (keep) rest.filter(Boolean).forEach((s) => { drop.add(s.id); log.push([s.name, keep.name]); });
   }
   const malls = spots.filter((s) => s.cat === 'shop' && MALL.test(s.name));
-  for (const s of spots) if (s.cat === 'shop' && malls.some((m) => m.id !== s.id && flat(s.name).length > flat(m.name).length && flat(s.name).endsWith(flat(m.name)) && distanceKm(m, s) < 0.15)) drop.add(s.id);
+  for (const s of spots) {
+    const host = s.cat === 'shop' && malls.find((m) => m.id !== s.id && flat(s.name).length > flat(m.name).length && flat(s.name).endsWith(flat(m.name)) && distanceKm(m, s) < 0.15);
+    if (host) { drop.add(s.id); log.push([s.name, host.name]); }
+  }
   const out = [];
   for (const s of spots.filter((x) => !drop.has(x.id)).sort((a, b) => score(b) - score(a))) {
     const old = out.find((o) => samePlace(o, s));
-    if (old) { old.tel ||= s.tel; old.image ||= s.image; } else out.push({ ...s });
+    if (old) { old.tel ||= s.tel; old.image ||= s.image; log.push([s.name, old.name]); } else out.push({ ...s });
   }
   return out;
 }

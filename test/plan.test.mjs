@@ -38,3 +38,9 @@ test('대표 볼거리가 먼저, 그다음은 가까운 곳이 나온다', () =
   assert.equal(candidates(s, 'eat', { near: { lat: 35.815, lng: 127.15 } })[0].id, 'b');
 });
 test('위치가 없으면 이동 시간을 지어내지 않는다', () => { assert.equal(estimate({ lat: null }, { lat: 35 }, 'walk'), null); });
+test('회사 형태나 본점 표시만 다르면 같은 가게로 보고, 주소나 이름이 다르면 아니다', async () => {
+  const { matchShop } = await import('../lib/benefit.mjs'), rows = [{ name: '유한회사한일식당', addr: '황등로 106' }, { name: '풍년제과 전주본점', addr: '팔달로 1' }];
+  const has = (name, addr) => Boolean(matchShop({ name, addr }, rows));
+  assert.ok(has('한일식당', '전북특별자치도 익산시 황등면 황등로 106') && has('풍년제과', '전주시 팔달로 1'));
+  assert.ok(!has('한일식당', '익산시 황등로 107') && !has('두일식당', '익산시 황등로 106'));
+});

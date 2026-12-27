@@ -130,9 +130,9 @@ const api = {
   'GET /api/terminals': async (q) => {
     if (q.get('a')) { // 번호 조합마다 몇 편인지
       const exp = q.get('kind') === 'exp', pre = exp ? 'NAEK' : 'NAI', op = exp ? 'ExpBusInfo/GetStrtpntAlocFndExpbusInfo' : 'SuburbsBusInfo/GetStrtpntAlocFndSuberbsBusInfo';
-      const jobs = q.get('a').split(',').flatMap((x) => q.get('b').split(',').map((y) => [x, y])), rows = []; let n = 0, bad = 0;
-      await Promise.all(Array.from({ length: 10 }, async () => { while (n < jobs.length) { const [x, y] = jobs[n++]; try { const l = itemsOf(await getJson(`${HOSTS.apis()}/1613000/${op}`, { _type: 'json', pageNo: '1', numOfRows: '100', depTerminalId: pre + x, arrTerminalId: pre + y, depPlandTime: q.get('d') }, { timeout: 8000 })); if (l.length) rows.push([x, y, l.length]); } catch { bad++; } } }));
-      return { rows, bad };
+      const jobs = q.get('a').split(',').flatMap((x) => q.get('b').split(',').map((y) => [x, y])), rows = [], why = {}; let n = 0, bad = 0;
+      await Promise.all(Array.from({ length: Number(q.get('c')) || 3 }, async () => { while (n < jobs.length) { const [x, y] = jobs[n++]; try { const l = itemsOf(await getJson(`${HOSTS.apis()}/1613000/${op}`, { _type: 'json', pageNo: '1', numOfRows: '100', depTerminalId: pre + x, arrTerminalId: pre + y, depPlandTime: q.get('d') }, { timeout: 8000 })); if (l.length) rows.push([x, y, l.length]); } catch (e) { bad++; why[e.code] = (why[e.code] || 0) + 1; } } }));
+      return { rows, bad, why };
     }
     const kind = q.get('kind') === 'exp' ? ['ExpBusInfo/GetExpBusTrminlList', 'exp'] : ['SuburbsBusInfo/GetSuberbsBusTrminlList', 'sub'];
     const out = []; for (let p = 1; p <= 12; p++) { const l = itemsOf(await getJson(`${HOSTS.apis()}/1613000/${kind[0]}`, { _type: 'json', pageNo: String(p), numOfRows: '500' }, { timeout: 15000 })); out.push(...l.map((x) => [String(x.terminalId), String(x.terminalNm), String(x.cityName || '')])); if (l.length < 500) break; }

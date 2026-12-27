@@ -173,3 +173,8 @@ textarea { width: 100%; border: 2px solid var(--line); border-radius: 14px; padd
 .poster { width: 100%; border-radius: 14px; border: 1px solid var(--line); }
 .sheet input[type=text] { width: 100%; }
 .two .small { white-space: normal; line-height: 1.3; padding: 6px 10px; }
+
+/* 말로 입력하기 */
+.mic[aria-pressed=true] { background: var(--red); border-color: var(--red); color: #fff; }
+.find .mic { white-space: normal; max-width: 112px; line-height: 1.25; min-height: 48px; }
+.person .soft:empty, .body > .soft:empty { display: none; }

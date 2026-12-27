@@ -3,6 +3,7 @@ import { AREAS, ICON, MOON, SCENE } from './art.js';
 import { call, sharedCode } from './bridge.js';
 import { closedOn } from './hours.js';
 import { pack, unpack, poster } from './share.js';
+import { voice, stopVoice } from './voice.js';
 import { showMap, setPins, showPlaces, searchPlaces } from './kakaomap.js';
 import { samePlace } from './same.js';
 import { CHECKED, LINKS, PASS_SPOTS, PASS_MORE, STAY_DEALS, TOUR_CARD, HALF_TRIP, localOf, onnuriOf, passOf, passAdvice, saving, cardPaused } from './deals.js';
@@ -51,7 +52,7 @@ let ui = { leg: 0, mode: null, real: null, focus: false, here: null, ticket: 0, 
 
 const regionOfDay = (d) => (d === 2 ? st.near : st.region);
 const set = (patch, focus) => { Object.assign(st, patch); save(); draw(focus); };
-function goStep(step) { st.step = step; save(); draw(true); toTop(); }
+function goStep(step) { stopVoice(); st.step = step; save(); draw(true); toTop(); }
 
 async function loadSpots(region) {
   if (!spotsBy[region]) spotsBy[region] = await call(`/api/spots?region=${region}`);
@@ -151,11 +152,13 @@ async function mix(button) {
 // ---------- AI 에게 부탁하기 ----------
 const EXAMPLES = ['부모님과 가는데 많이 못 걸으세요. 매운 건 빼고 하루 5만 원', '아이와 체험 위주로 1박 2일, 시장도 들르고 싶어요', '혼자 조용히 카페와 책방, 당일치기'];
 const post = (url, data) => call(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-const aiNote = () => h('p', { class: 'src' }, '적은 글은 AI 서비스로 보내고 이 앱에는 저장하지 않아요. 이름, 연락처, 건강 정보는 적지 마세요. AI 기능은 만 18세 이상만 써 주세요. AI는 관광공사에 등록된 곳에서만 고르며, 틀릴 수 있어요.');
+const aiNote = () => h('p', { class: 'src' }, '적은 글은 AI 서비스로 보내고 이 앱의 서버에는 저장하지 않아요. 이름, 연락처, 건강 정보는 적지 마세요. AI 기능은 만 18세 이상만 써 주세요. AI는 관광공사에 등록된 곳에서만 고르며, 틀릴 수 있어요. 말로 입력하면 브라우저의 음성 인식 서비스가 글로 바꾸고, 이 앱은 소리를 저장하지 않아요.');
 function askView() {
   const box = h('textarea', { rows: 4, maxlength: 400, 'aria-label': '원하는 여행', placeholder: EXAMPLES[0] }, st.wishText || '');
   const status = h('p', { class: 'soft', role: 'status' });
+  const mic = voice(box, h('button', { class: 'go line mic', type: 'button' }, '말로 입력하기'), (m) => { status.textContent = m; });
   const go = async (e) => {
+    stopVoice();
     const b = e.currentTarget, t = box.value.trim();
     if (t.length < 4) { status.textContent = '어떤 여행을 원하는지 조금 더 적어 주세요.'; return box.focus(); }
     b.disabled = true; status.textContent = 'AI가 부탁을 읽고 있어요'; st.wishText = t;
@@ -169,9 +172,9 @@ function askView() {
     } catch (err) { b.disabled = false; status.textContent = err.message; }
   };
   return [top('말로 부탁하기', () => goStep('region')), h('main', { class: 'body' },
-    h('p', {}, '누구와 어떤 여행을 하고 싶은지 편하게 적어 주세요. AI가 조건을 읽고 공공데이터에 있는 장소로 코스를 짜요.'), box,
+    h('p', {}, '누구와 어떤 여행을 하고 싶은지 편하게 적어 주세요. AI가 조건을 읽고 공공데이터에 있는 장소로 코스를 짜요.'), box, mic, status,
     h('div', { class: 'facts' }, EXAMPLES.map((x) => h('button', { class: 'found', onclick: () => { box.value = x; box.focus(); } }, x))),
-    status, aiNote(),
+    aiNote(),
     h('div', { class: 'end' }, h('button', { class: 'go', onclick: go }, 'AI와 코스 비비기')))];
 }
 async function aiPlan({ note = '', avoid = '', people = [] }) {
@@ -183,6 +186,11 @@ async function aiPlan({ note = '', avoid = '', people = [] }) {
   startPlan(plan, { ai: { by: 'ai', summary: x.summary, deal: x.deal, people } });
 }
 // ---------- 일행과 취향 맞추기 ----------
+// 일행의 바라는 점. 글로 쓰거나 말로 입력한다.
+function wishRow(p) {
+  const field = h('input', { type: 'text', maxlength: 60, 'aria-label': `${p.name}의 바람`, placeholder: '바라는 점 (예: 매운 건 못 먹어요)', value: p.note, onchange: (e) => { p.note = e.target.value.trim(); save(); } }), told = h('p', { class: 'soft', role: 'status' });
+  return [h('div', { class: 'find' }, field, voice(field, h('button', { class: 'small mic', type: 'button', 'aria-label': `${p.name}의 바람 말로 입력하기` }, '말로 입력'), (m) => { told.textContent = m; })), told];
+}
 function groupView() {
   const people = st.people ||= [{ name: '나', like: st.like.slice(0, 3), note: '' }, { name: '일행 1', like: [], note: '' }], ready = people.filter((p) => p.like.length).length >= 2;
   const toggle = (p, k) => { p.like = p.like.includes(k) ? p.like.filter((x) => x !== k) : p.like.length < 3 ? [...p.like, k] : p.like; };
@@ -199,7 +207,7 @@ function groupView() {
     h('p', {}, '저마다 좋아하는 것을 순서대로 3개까지 골라요. 모두가 하루에 한 곳은 만족하는 코스를 짜요.'),
     people.map((p, i) => h('section', { class: 'person' }, h('div', { class: 'sum' }, h('input', { type: 'text', maxlength: 10, 'aria-label': `${i + 1}번째 사람 별명`, value: p.name, onchange: (e) => { p.name = e.target.value.trim() || `일행 ${i}`; save(); } }), people.length > 2 && h('button', { class: 'small', onclick: () => { people.splice(i, 1); save(); draw(); } }, '빼기')),
       h('div', { class: 'g5' }, Object.entries(CATS).map(([k, c]) => { const n = p.like.indexOf(k) + 1; return h('button', { class: 'pick low', 'data-p': `${i}${k}`, 'aria-pressed': String(n > 0), onclick: () => { toggle(p, k); save(); draw(`[data-p="${i}${k}"]`); } }, n ? `${n} ${c.name}` : c.name); })),
-      config.hasAi && h('input', { type: 'text', maxlength: 60, 'aria-label': `${p.name}의 바람`, placeholder: '바라는 점 (예: 매운 건 못 먹어요)', value: p.note, onchange: (e) => { p.note = e.target.value.trim(); save(); } }))),
+      config.hasAi && wishRow(p))),
     people.length < 4 && h('button', { class: 'small', onclick: () => { people.push({ name: `일행 ${people.length}`, like: [], note: '' }); save(); draw(); } }, '한 사람 더'),
     !ready && h('p', { class: 'soft' }, '두 사람 이상 취향을 골라 주세요.'), config.hasAi && aiNote(),
     h('div', { class: 'end' }, h('button', { class: config.hasAi ? 'go line' : 'go', disabled: !ready, onclick: (e) => go(e, false) }, config.hasAi ? '바로 맞추기' : '취향 맞춰 비비기'), config.hasAi && h('button', { class: 'go', disabled: !ready, onclick: (e) => go(e, true) }, 'AI에게 조율 부탁')))];

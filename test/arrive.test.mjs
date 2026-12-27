@@ -39,6 +39,7 @@ test('기차역이 없는 곳은 갈아타는 길을 알려 주고, 시외버스
 });
 test('자료에 반대 방향만 있으면 버스는 다닌다고 알린다', async () => {
   const { body } = await get('/api/arrive?region=muju&from=seoul&date=2027-01-05'), l = body.via[0].link.find((g) => g.kind === 'sub'); assert.equal(l.trips.length, 0); assert.equal(l.other, 1);
+  const back = (await get('/api/arrive?region=muju&from=seoul&date=2027-01-05&back=1')).body.via[0].link.find((g) => g.kind === 'sub'); assert.equal(back.trips[0].from, '무주터미널'); // 이름이 비어 오면 채운다.
 });
 test('잘못된 요청은 막는다', async () => { for (const q of ['region=jeonju&from=x&date=2027-01-05', 'region=jeonju&from=seoul&date=1', 'region=x&from=seoul&date=2027-01-05']) assert.equal((await get(`/api/arrive?${q}`)).code, 400); });
 test('자정을 넘는 차와 요금 0원을 바르게 읽는다', () => {

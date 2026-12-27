@@ -27,5 +27,7 @@ export const GATES = {
   gochang: [E('고창터미널(고속)', ['NAEK635'], 35.435646, 126.696186), S('고창터미널(시외)', ['NAI5643301'], 35.435646, 126.696186)],
   buan: [E('부안터미널(고속)', ['NAEK640'], 35.726645, 126.737016), S('부안터미널(시외)', ['NAI5630801'], 35.726645, 126.737016)],
 };
+// 시간표 자료에 이름이 비어 오는 터미널. 번호로 이름을 채운다.
+export const NAMES = { NAI0511601: '동서울', NAI0671801: '서울남부', NAI1349701: '성남', NAI2224201: '인천', NAI2238202: '인천공항 2터미널', NAI3455101: '대전복합', NAI6193701: '광주(유스퀘어)', NAI4248201: '대구서부', NAI4620401: '부산종합(노포)', ...Object.fromEntries(Object.values(GATES).flat().flatMap((g) => g.ids.map((id) => [id, g.name.replace(/\((고속|시외)\)/, '')]))) };
 // 갈아타기 좋은 도시. 기차가 많이 서는 곳에서 시외버스나 기차로 이어 간다. 앞쪽이 먼저다.
 export const VIA = { wanju: ['jeonju'], jinan: ['jeonju'], muju: ['jeonju'], jangsu: ['jeonju'], imsil: ['jeonju'], sunchang: ['jeonju', 'jeongeup'], gochang: ['jeongeup', 'jeonju'], buan: ['jeongeup', 'jeonju'], gunsan: ['iksan'], gimje: ['iksan'] };

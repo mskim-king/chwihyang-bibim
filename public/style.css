@@ -9,7 +9,8 @@ button:disabled { opacity: .55; cursor: default; }
 :focus-visible { outline: 3px solid #2468C8; outline-offset: 2px; }
 .sr { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #app { max-width: 480px; min-height: 100%; margin: 0 auto; background: var(--sky); display: flex; flex-direction: column; }
-.boot { margin: 40vh auto; }
+.boot { margin: 40vh auto; text-align: center; }
+.boot .small { margin-top: 14px; }
 .top { display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px; min-height: 80px; }
 .top h1 { margin: 0; flex: 1; font: 400 30px/1.15 'Yeon Sung', sans-serif; }
 .back { flex: none; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 16px; background: #fff; display: grid; place-items: center; }

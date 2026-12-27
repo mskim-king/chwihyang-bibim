@@ -652,6 +652,10 @@ function draw(focus) {
 }
 window.addEventListener('hashchange', () => { draw(true); toTop(); });
 
+const $boot = $app.querySelector('.boot');
+const slow = setTimeout(() => { $boot?.replaceChildren('연결이 늦어지고 있어요', h('br'), h('button', { class: 'small', onclick: () => location.reload() }, '다시 시도')); }, 20000);
 try { config = await call('/api/config'); } catch {}
+if (st.plan && $boot) $boot.textContent = '저장한 일정을 불러오고 있어요';
 if (st.plan) { await Promise.all([...new Set(st.plan.map((_, d) => regionOfDay(d)))].map(loadSpots)).catch(() => {}); loadBenefits(); }
+clearTimeout(slow);
 draw();

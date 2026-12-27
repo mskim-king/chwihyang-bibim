@@ -126,7 +126,9 @@ def ask(base: str, request: dict) -> dict:
         return {"ok": False, "body": {"error": "서버가 답하지 않았어요. 잠시 뒤 다시 해 주세요"}}
 
 
-bibim = components.declare_component("bibim", path=str(ROOT / "public"))
+# 화면 파일이 바뀌면 주소도 바뀌게 해서, 휴대폰이 저장해 둔 예전 파일을 쓰지 않게 한다.
+version = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((ROOT / "public").glob("*")) if f.is_file())).hexdigest()[:10]
+bibim = components.declare_component(f"bibim_{version}", path=str(ROOT / "public"))
 base = start_server(settings_mark())
 
 # 화면은 아직 답을 받지 못한 요청을 모두 보낸다. 이미 구한 답은 다시 묻지 않는다.

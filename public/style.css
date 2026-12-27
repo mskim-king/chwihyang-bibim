@@ -178,3 +178,21 @@ textarea { width: 100%; border: 2px solid var(--line); border-radius: 14px; padd
 .mic[aria-pressed=true] { background: var(--red); border-color: var(--red); color: #fff; }
 .find .mic { white-space: normal; max-width: 112px; line-height: 1.25; min-height: 48px; }
 .person .soft:empty, .body > .soft:empty { display: none; }
+
+/* 비빔밥 로딩. 고명 색이 차례로 바뀐다. */
+.load { display: flex; align-items: center; gap: 12px; color: var(--soft); font-size: 15px; }
+.load .bowl { flex: none; width: 44px; height: 44px; }
+.load.big { flex-direction: column; gap: 18px; color: var(--ink); font-size: 19px; font-weight: 700; text-align: center; }
+.load.big .bowl { width: 132px; height: 132px; }
+.map > .load { flex-direction: column; }
+.bowl .dish { animation: garnish 3.6s linear infinite; }
+.bowl .t0 { fill: #D9381E; } .bowl .t1 { fill: #F08A3C; animation-delay: -.6s; } .bowl .t2 { fill: #FFC531; animation-delay: -1.2s; } .bowl .t3 { fill: #4E9A6A; animation-delay: -1.8s; } .bowl .t4 { fill: #8C5A3C; animation-delay: -2.4s; } .bowl .t5 { fill: #A8D08D; animation-delay: -3s; }
+@keyframes garnish { 0%, 12% { fill: #D9381E; } 17%, 29% { fill: #F08A3C; } 34%, 46% { fill: #FFC531; } 51%, 62% { fill: #4E9A6A; } 67%, 79% { fill: #8C5A3C; } 84%, 95% { fill: #A8D08D; } 100% { fill: #D9381E; } }
+.cover { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px; background: rgb(191 224 214 / .96); text-align: center; }
+.cover p { max-width: 320px; color: var(--soft); }
+@media (prefers-reduced-motion: reduce) { .bowl .dish { animation-duration: 14s; animation-timing-function: step-end; } }
+/* 대중교통 */
+.trip { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid #E3EAE7; }
+.trip b { font-size: 18px; }
+.trip span { font-size: 14px; color: var(--soft); }
+.came { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-radius: 16px; background: #E3E9F5; padding: 10px 14px; font-size: 15px; }

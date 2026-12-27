@@ -4,6 +4,7 @@
 화면이 보낸 요청을 파이썬이 받아 Node 서버에 묻고 답을 돌려준다. 인증키는 화면으로 가지 않는다.
 """
 import atexit
+import base64
 import hashlib
 import json
 import os
@@ -84,12 +85,12 @@ def settings_mark() -> str:
     """Secrets 나 서버 코드가 바뀌었는지 알아보는 표시. 바뀌면 서버를 다시 켠다."""
     env = node_env()
     mark = hashlib.sha256(json.dumps([env.get(k) for k in KEYS]).encode())
-    for file in [ROOT / "server.mjs", ROOT / "public" / "regions.js", ROOT / "public" / "plan.js", ROOT / "public" / "same.js", ROOT / "public" / "hours.js", *sorted((ROOT / "lib").glob("*.mjs")), *sorted((ROOT / "scripts").glob("*.mjs"))]:
+    for file in [ROOT / "server.mjs", ROOT / "public" / "regions.js", ROOT / "public" / "plan.js", ROOT / "public" / "same.js", ROOT / "public" / "hours.js", ROOT / "public" / "access.js", *sorted((ROOT / "lib").glob("*.mjs")), *sorted((ROOT / "scripts").glob("*.mjs"))]:
         mark.update(file.read_bytes())
     return mark.hexdigest()
 
 
-@st.cache_resource(show_spinner="취향비빔을 준비하고 있어요", max_entries=1)
+@st.cache_resource(show_spinner=False, max_entries=1)
 def start_server(mark: str) -> str:
     env = node_env()
     if old := running().pop("process", None):
@@ -135,7 +136,21 @@ def ask(base: str, request: dict) -> dict:
 # 화면 파일이 바뀌면 주소도 바뀌게 해서, 휴대폰이 저장해 둔 예전 파일을 쓰지 않게 한다.
 version = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((ROOT / "public").glob("*")) if f.is_file())).hexdigest()[:10]
 bibim = components.declare_component(f"bibim_{version}", path=str(ROOT / "public"))
-base = start_server(settings_mark())
+if "answers" in st.session_state:
+    base = start_server(settings_mark())
+else:  # 처음 들어왔을 때만, 서버가 켜지는 동안 고명 색이 바뀌는 비빔밥을 보여 준다.
+    page = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
+    bowl = re.search(r'<svg class="bowl".*?</svg>', page, re.S).group(0)
+    colors = ("#D9381E", "#F08A3C", "#FFC531", "#4E9A6A", "#8C5A3C", "#A8D08D")
+    frames = "".join(f"{i * 100 // 6}%,{i * 100 // 6 + 12}% {{ fill: {c}; }}" for i, c in enumerate(colors)) + f"100% {{ fill: {colors[0]}; }}"
+    delays = "".join(f".bowl .t{i} {{ animation-delay: -{i * 0.6:.1f}s; }}" for i in range(6))
+    # 화면 글에는 svg 를 바로 넣을 수 없어 그림 주소로 바꿔 넣는다.
+    motion = f"<style>@keyframes garnish {{ {frames} }} .dish {{ animation: garnish 3.6s linear infinite; }} {delays.replace('.bowl ', '')}</style>"
+    picture = base64.b64encode(bowl.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ', 1).replace(">", ">" + motion, 1).encode()).decode()
+    wait = st.empty()
+    wait.markdown(f"<div style='height:90dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#1D2A44;font-weight:700;font-size:19px'><img alt='' width='132' height='132' src='data:image/svg+xml;base64,{picture}'><span>취향비빔을 준비하고 있어요</span></div>", unsafe_allow_html=True)
+    base = start_server(settings_mark())
+    wait.empty()
 
 # 화면은 아직 답을 받지 못한 요청을 모두 보낸다. 이미 구한 답은 다시 묻지 않는다.
 sent = st.session_state.get("bibim") or []

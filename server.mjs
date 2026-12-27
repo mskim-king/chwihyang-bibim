@@ -11,6 +11,8 @@ import { staysOf } from './lib/stay.mjs';
 import { routeOf } from './lib/route.mjs';
 import { aiKey, readWish, pickPlaces } from './lib/ai.mjs';
 import { englishOf, englishPlace } from './lib/english.mjs';
+import { arriveOf } from './lib/arrive.mjs';
+import { ORIGINS } from './public/access.js';
 import { easyIds, easyDetail } from './lib/easy.mjs';
 import { reviewsOf, restKey } from './lib/review.mjs';
 import { benefitsFor } from './lib/benefit.mjs';
@@ -125,6 +127,13 @@ const api = {
     return benefitsFor(r, body.places.slice(0, 40).map((p) => ({ id: text(p?.id, 60), name: text(p?.name, 100), addr: text(p?.addr, 200) })));
   },
   'GET /api/bus': async (q) => directBuses(point(q.get('from')), point(q.get('to'))),
+  // 기차, 고속버스, 시외버스로 들어오고 나가는 길
+  'GET /api/arrive': async (q) => {
+    const r = region(q), from = q.get('from') || '', date = q.get('date') || '';
+    if (!Object.hasOwn(ORIGINS, from)) throw new BadInput('출발하는 곳을 다시 골라 주세요');
+    if (!/^20\d\d-\d\d-\d\d$/.test(date) || Number.isNaN(Date.parse(date))) throw new BadInput('날짜가 올바르지 않습니다');
+    return arriveOf(r, from, date, q.get('back') === '1');
+  },
   'GET /api/parking': async (q) => nearby('parking', point(q.get('at'))),
   'GET /api/rental': async (q) => nearby('rental', point(q.get('at'))),
   'GET /api/check': async () => {

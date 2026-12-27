@@ -79,10 +79,12 @@ export function hop(a, b) {
 }
 // 머무는 시간과 이동 시간을 넣어 시간표를 다시 짠다. 점심은 11시 반, 저녁은 17시 반보다 이르지 않게 한다.
 const STAYS = { see: 80, act: 80, eat: 60, shop: 50, rest: 50 };
-export function retime(stops) {
+// begin 이 있으면 그 역이나 터미널에 도착한 시각부터 시작한다.
+export function retime(stops, begin) {
   const meals = stops.filter((x) => x.cat === 'eat' && !x.spot.desk).length;
   let now = 600, eaten = 0, before = null;
   if (stops[0]?.spot.desk) now = 540;
+  if (begin && stops[0]) now = begin.at + (hop(begin.place, stops[0].spot)?.min ?? 20);
   for (const x of stops) {
     if (before) now += hop(before.spot, x.spot)?.min ?? 20;
     if (x.cat === 'eat' && !x.spot.desk) { eaten++; now = Math.max(now, eaten === 1 && (meals > 1 || now < 900) ? 690 : eaten === meals && meals > 1 ? 1050 : 0); }

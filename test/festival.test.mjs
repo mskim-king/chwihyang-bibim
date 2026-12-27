@@ -40,3 +40,7 @@ test('이름에 같은 낱말이 있어도 딸린 행사나 다른 철의 축제
   assert.deepEqual(pickFestivals(all, [f('', '반딧불축제', '2017-08-26', '2017-09-03')], 'buan', '2027-09-05', 1).used.map((x) => [x.name, x.year]), [['부안반딧불축제', '2026']]);
   assert.deepEqual(names(pickFestivals(all, [], 'buan', '2027-10-24', 1).used), ['부안 반딧불 농부장터']);
 });
+test('진안 수박축제의 옛 이름도 합친다', () => {
+  const now = mergeFestivals([f('1', '제16회 진안고원 수박축제', '2026-08-07', '2026-08-08', { region: 'jinan' })], []);
+  assert.equal(pickFestivals(now, [f('', '수박축제', '2017-08-05', '2017-08-06', { region: 'jinan' })], 'jinan', '2027-08-06', 1).used.length, 1);
+});

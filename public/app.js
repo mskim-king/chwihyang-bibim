@@ -5,7 +5,7 @@ import { closedOn } from './hours.js';
 import { pack, unpack, poster } from './share.js';
 import { voice, stopVoice } from './voice.js';
 import { bowl, busy } from './loader.js';
-import { ORIGINS } from './access.js';
+import { ORIGINS, GATES, VIA } from './access.js';
 import { showMap, setPins, showPlaces, searchPlaces } from './kakaomap.js';
 import { samePlace } from './same.js';
 import { CHECKED, LINKS, PASS_SPOTS, PASS_MORE, STAY_DEALS, TOUR_CARD, HALF_TRIP, localOf, onnuriOf, passOf, passAdvice, saving, cardPaused } from './deals.js';
@@ -455,9 +455,10 @@ function accessView() {
     h('label', { class: 'field' }, back ? '도착하는 곳' : '출발하는 곳', h('select', { onchange: (e) => { st.from = e.target.value; save(); draw(); } }, Object.entries(ORIGINS).map(([k, o]) => h('option', { value: k, selected: k === from }, o.name)))),
     h('p', { class: 'soft' }, `${date}, ${back ? `${r.name}에서 ${home}까지` : `${home}에서 ${r.name}까지`}`),
     x.wait ? bowl('기차와 버스 시간표를 찾는 중', true) : x.error ? h('p', { class: 'note warn', role: 'status' }, x.error) : [
-      !x.ready && h('p', { class: 'note warn' }, '시간표 자료를 아직 연결하지 않았어요. 코레일톡, 고속버스 티머니, 버스타고 앱에서 확인해 주세요.'),
-      direct.length > 0 ? direct.map((g) => block(g)) : x.ready && h('p', {}, `${home}에서 ${r.name}까지 바로 가는 편을 찾지 못했어요.`),
-      (x.via || []).map((v) => h('section', { class: 'note yolk' }, h('strong', {}, `${v.name}에서 갈아타기`), h('span', {}, back ? `먼저 ${r.name}에서 ${v.name}까지 나온 다음, ${v.name}에서 ${home}행을 타요.` : `먼저 ${v.name}까지 가서 ${r.name}행으로 갈아타요.${v.link.some((g) => g.kind === 'sub') && v.main.some((g) => g.kind === 'train') ? ' 기차역과 시외버스터미널은 떨어져 있어 옮길 시간을 넉넉히 두세요.' : ''}`),
+      !x.ready && [h('p', { class: 'note warn' }, '시간표를 아직 받지 못해 내리는 곳만 알려 드려요. 시간은 코레일톡(기차), 고속버스 티머니, 버스타고(시외버스)에서 확인해 주세요.'), h('h3', {}, back ? '타는 곳' : '내리는 곳'), h('div', { class: 'facts' }, GATES[region].map((g) => h('div', { class: 'trip' }, h('b', {}, g.name), h('span', {}, KIND[g.kind])))),
+        (VIA[region] || []).length > 0 && h('p', {}, `바로 가는 편이 없으면 ${VIA[region].map((c) => REGIONS[c].name).join('이나 ')}에서 갈아타세요.`)],
+      x.ready && direct.length > 0 ? direct.map((g) => block(g)) : x.ready && h('p', {}, `${home}에서 ${r.name}까지 바로 가는 편을 찾지 못했어요.`),
+      x.ready && (x.via || []).map((v) => h('section', { class: 'note yolk' }, h('strong', {}, `${v.name}에서 갈아타기`), h('span', {}, back ? `먼저 ${r.name}에서 ${v.name}까지 나온 다음, ${v.name}에서 ${home}행을 타요.` : `먼저 ${v.name}까지 가서 ${r.name}행으로 갈아타요.${v.link.some((g) => g.kind === 'sub') && v.main.some((g) => g.kind === 'train') ? ' 기차역과 시외버스터미널은 떨어져 있어 옮길 시간을 넉넉히 두세요.' : ''}`),
         h('div', { class: 'facts' }, (back ? [...v.link.map((g) => block(g, true)), ...some(v.main).map((g) => block(g, 'main'))] : [...some(v.main).map((g) => block(g, 'main')), ...v.link.map((g) => block(g, true))]), !v.link.length && h('p', { class: 'soft' }, `${v.name}에서 이어지는 편을 자료에서 찾지 못했어요. 터미널이나 관광안내 1330에 물어보세요.`)))),
       h('p', { class: 'src' }, '시간표: 국토교통부 TAGO. 매진과 지연은 나오지 않아요. 표는 코레일톡(기차), 고속버스 티머니, 버스타고(시외버스)에서 미리 사 두세요.')],
     started() && !back && arrivedBox(),

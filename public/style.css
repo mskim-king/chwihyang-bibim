@@ -140,3 +140,14 @@ body::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { background: #6E
 .how { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 6px; }
 .chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #EEF3F1; font-size: 15px; }
 .row .small { white-space: normal; }
+
+/* 대표 메뉴, 관심도, 내 별점 */
+.menu { font-size: 15px; color: var(--deep); font-weight: 700; }
+.menu b { font-weight: 500; color: var(--soft); }
+.tag.buzz { background: #EEF3F1; color: var(--ink); }
+.dots { color: var(--red); letter-spacing: 1px; } .dots i { color: #B9C6C1; font-style: normal; }
+.tag.star { background: var(--yolk); color: #6B4400; }
+.stars { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; font-size: 15px; } .stars span { flex: 0 0 100%; }
+.stars button { width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 28px; line-height: 1; color: #B07800; }
+.money { display: flex; align-items: center; gap: 8px; } .money input { width: 96px; text-align: right; }
+.mode .small { white-space: normal; padding: 0 6px; }

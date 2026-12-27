@@ -6,6 +6,8 @@ import { loadEnv, ROOT } from './lib/env.mjs';
 import { getSpots, getDetail } from './lib/tour.mjs';
 import { popularOf, withRanks } from './lib/popular.mjs';
 import { festivalsOf } from './lib/festival.mjs';
+import { tasteOf } from './lib/taste.mjs';
+import { staysOf } from './lib/stay.mjs';
 import { reviewsOf, restKey } from './lib/review.mjs';
 import { benefitsFor } from './lib/benefit.mjs';
 import { directBuses, nearby } from './lib/transport.mjs';
@@ -63,6 +65,12 @@ const api = {
     const p = await popularOf(r);
     return { ...out, spots: withRanks(out.spots, p, r), popular: p.ready ? p.month : null };
   },
+  'POST /api/taste': async (q, req) => {
+    const r = region(q), body = await readBody(req);
+    if (!Array.isArray(body?.places)) throw new BadInput('장소 목록이 없습니다');
+    return tasteOf(r, body.places.slice(0, 12).map((p) => ({ id: text(p?.id, 60), name: text(p?.name, 60).trim(), cat: text(p?.cat, 10) })).filter((p) => p.name.length >= 2));
+  },
+  'GET /api/stays': async (q) => { const r = region(q); return serviceKey() ? staysOf(r) : { ready: false, items: [] }; },
   'GET /api/festivals': async (q) => {
     const r = region(q), from = q.get('from') || '', days = Number(q.get('days'));
     if (!/^20\d\d-\d\d-\d\d$/.test(from) || Number.isNaN(Date.parse(from)) || ![1, 2, 3].includes(days)) throw new BadInput('날짜가 올바르지 않습니다');

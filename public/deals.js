@@ -77,4 +77,10 @@ export const TOUR_CARD = ['gimje', 'namwon', 'gochang', 'muju', 'sunchang', 'ims
 // 관광주민증은 새 서비스로 옮기느라 2027년 1월 6일 저녁부터 8일쯤까지 멈춘다.
 export const cardPaused = (date) => date >= '2027-01-06' && date <= '2027-01-08';
 export const HALF_TRIP = { gochang: '올해 여행비의 절반을 고창사랑상품권으로 돌려준 곳이에요(한 사람 최대 10만 원, 여행 전 신청). 2027년 참여 지역은 아직 발표되지 않았어요. 떠나기 전에 고창군 누리집에서 신청을 받는지 확인하세요.' };
+// 숙박 할인. on 은 지금 쓸 수 있는 달(없으면 새 일정이 나와야 한다).
+export const STAY_DEALS = [
+  { name: '숙박세일 페스타', text: '여행 예약 앱에서 할인권을 받아요. 2026년에는 1박 2만~3만 원, 2박 이상 5만~7만 원을 깎아 줬어요. 봄, 여름, 가을에 나왔고 2027년 일정은 아직 확인되지 않았어요.', link: 'https://ktostay.visitkorea.or.kr', label: '할인권 일정 보기' },
+  { name: '농촌공감여행', text: '농촌체험마을에서 자면 20%, 월~목요일에는 최대 50%를 깎아 줬어요(한 사람 2만 원까지). 2026년에는 4월부터 11월까지 했고 2027년 일정은 아직 확인되지 않았어요.' },
+  { name: '부안, 하루 더 살아보기', only: 'buan', text: '2026년 봄에는 부안사랑인 회원이 부안에서 자면 1박 최대 7만 원, 2박 이상 최대 17만 원을 돌려줬어요. 다시 하는지 부안군 누리집에서 확인하세요.' },
+];
 export const LINKS = { pass: 'https://www.jbtourpass.kr', love: 'https://lovecard.jb.go.kr', card: 'https://korean.visitkorea.or.kr/dgtourcard/' };

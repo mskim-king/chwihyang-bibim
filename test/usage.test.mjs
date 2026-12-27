@@ -27,7 +27,7 @@ test('횟수가 파일에 남아 서버를 다시 켜도 이어진다', () => {
 });
 test('설정을 잘못 적어도 무료 최대치를 넘지 않는다', () => {
   process.env.KAKAO_DAILY_LIMIT = '99999999'; process.env.KAKAO_MONTHLY_LIMIT = 'abc';
-  assert.deepEqual(limitsOf('kakaoMap'), { day: 300000, month: 2700000 });
+  assert.deepEqual(limitsOf('kakaoMap'), { day: 300000, month: 2640000 });
   process.env.KAKAO_MONTHLY_LIMIT = '99999999'; assert.equal(limitsOf('kakaoMap').month + limitsOf('kakaoSearch').month + limitsOf('kakaoBlog').month, 3000000);
   process.env.KAKAO_DAILY_LIMIT = '0'; assert.equal(take('kakaoMap'), false);
 });

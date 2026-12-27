@@ -86,6 +86,7 @@ test('장소 정보: 목록에 있는 곳만 묻고, 두 번째부터는 저장�
   assert.equal(body.menu, '비빔밥'); assert.equal(body.more, '비빔밥, 육회 & 모주'); assert.equal(body.open, '10:00~20:00'); assert.equal(body.rest, '월요일');
   assert.deepEqual(body.photos, ['https://tong.visitkorea.or.kr/1.jpg', 'https://tong.visitkorea.or.kr/2.jpg']); assert.match(body.about, /^오래된 곳이에요\. 천천히/);
   assert.equal((await json(`/api/place?region=jeonju&id=${see.id}`)).body.open, '09:00~18:00');
+  await json('/api/place?region=jeonju&id=998'); // 축제와 숙소 목록을 처음 한 번 받는다.
   const n = seen.length; await json(`/api/place?region=jeonju&id=${eat.id}`);
   assert.equal((await json('/api/place?region=jeonju&id=999')).body.found, false);
   assert.equal(seen.length, n); assert.equal((await get('/api/place?region=jeonju&id=../x')).code, 400);
@@ -141,4 +142,11 @@ test('축제: 날짜에 맞는 것만 보여 주고, 두 자료의 같은 축제
   assert.deepEqual((await f('2027-06-12')).used.map((x) => [x.name, x.year]), [['2026 전주단오', '2026']]);
   assert.equal((await f('2027-01-05', 'muju')).now.length, 0); assert.equal((await json('/api/festivals?region=jeonju&from=2027-13-99&days=1')).code, 400);
   assert.equal((await json('/api/place?region=jeonju&id=900')).body.found, true);
+});
+test('대표 메뉴는 관광공사 자료를 먼저 쓰고, 숙소는 요금과 입실 시간을 알려 준다', async () => {
+  const eat = (await json('/api/spots?region=jeonju')).body.spots.find((x) => x.cat === 'eat' && x.type === '39');
+  const { items } = (await json('/api/taste?region=jeonju', { method: 'POST', body: JSON.stringify({ places: [{ id: eat.id, name: eat.name, cat: 'eat' }, { id: 'k-1', name: '모르는집', cat: 'eat' }] }) })).body;
+  assert.equal(items[0].menu, '비빔밥'); assert.equal(items[0].from, 'tour'); assert.equal(items[1].menu, '');
+  const stays = (await json('/api/stays?region=jeonju')).body; assert.equal(stays.items.length, 2);
+  const one = (await json('/api/place?region=jeonju&id=700')).body; assert.equal(one.room.weekday, 50000); assert.equal(one.checkin, '15:00');
 });

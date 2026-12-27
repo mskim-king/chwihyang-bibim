@@ -116,7 +116,7 @@ function festBox(region, date, add) {
   const more = () => openSheet(`${name} 축제`,
     f.now.length > 0 && [h('h3', {}, `${md(date)}에 열려요`), f.now.map(row)],
     f.soon.length > 0 && [h('h3', {}, '두 달 안에 열려요'), f.soon.map(row)],
-    f.used.length > 0 && [h('h3', {}, '예전에 이맘때 열리던 축제'), h('p', { class: 'soft' }, '2017년 무렵 전북특별자치도 자료예요. 지금도 열리는지, 날짜가 언제인지는 시군에 확인하세요.'), h('ul', { class: 'list' }, f.used.map((x) => h('li', {}, `${x.name} (${x.year}년 ${x.month}월, ${x.place})`)))],
+    f.used.length > 0 && [h('h3', {}, '예전에 이맘때 열리던 축제'), h('p', { class: 'soft' }, '괄호 안은 지난 기록이에요. 올해도 열리는지, 날짜가 언제인지는 시군에 확인하세요.'), h('ul', { class: 'list' }, f.used.map((x) => h('li', {}, `${x.name} (${x.year}년 ${x.month}월, ${x.place})`)))],
     h('p', { class: 'src' }, '축제 자료: 한국관광공사 행사정보, 전국문화축제표준데이터, 전북특별자치도 문화축제정보'));
   return h('div', { class: 'note yolk' }, h('strong', {}, f.now.length ? `${md(date)}, ${name}에서 축제가 열려요` : `${md(date)}에 확인된 ${name} 축제는 없어요`),
     f.now.slice(0, 2).map(row), (f.now.length > 2 || f.soon.length > 0 || f.used.length > 0) && h('button', { class: 'small', onclick: more }, f.now.length > 2 ? `축제 ${f.now.length}개 모두 보기` : f.soon.length ? `다가오는 축제 ${f.soon.length}개 보기` : '이맘때 열리던 축제 보기'));

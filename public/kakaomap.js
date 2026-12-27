@@ -45,7 +45,7 @@ async function create({ box, key, center, permit }) {
   box().replaceChildren(el); // 크기가 정해진 영역에 넣은 뒤에 만들어야 지도가 바르게 그려진다.
   const map = new maps.Map(el, { center: new maps.LatLng(...center), level: 5 });
   map.addControl(new maps.ZoomControl(), maps.ControlPosition.RIGHT);
-  return { maps, el, map, base: [], line: [], pins: [], bubble: null, view: '' };
+  return { maps, el, map, base: [], line: [], leg: [], road: [], pins: [], bubble: null, view: '' };
 }
 
 const clear = (list) => { list.forEach((x) => x.setMap(null)); list.length = 0; };
@@ -82,11 +82,11 @@ export async function showMap({ box, key, center, permit, stops, here, leg, focu
   if (live.el.parentNode !== target) target.replaceChildren(live.el);
   live.map.relayout();
   const { maps, map } = live;
-  clear(live.base); clear(live.line); clear(live.pins); live.bubble?.setMap(null); live.bubble = null;
+  clear(live.base); clear(live.line); clear(live.leg); clear(live.road); clear(live.pins); live.bubble?.setMap(null); live.bubble = null;
   const placed = stops.map((x, i) => ({ ...x, n: i + 1 })).filter((x) => x.spot.lat);
   if (placed.length > 1) live.line.push(new maps.Polyline({ map, path: placed.map((x) => at(x.spot)), strokeWeight: 4, strokeColor: '#D9381E', strokeOpacity: 0.55, strokeStyle: 'shortdash' }));
   const legOk = leg?.from.lat && leg?.to.lat;
-  if (legOk) live.line.push(new maps.Polyline({ map, path: [at(leg.from), at(leg.to)], strokeWeight: 6, strokeColor: '#1D2A44', strokeOpacity: 0.9, strokeStyle: 'solid', endArrow: true, zIndex: 2 }));
+  if (legOk) live.leg.push(new maps.Polyline({ map, path: [at(leg.from), at(leg.to)], strokeWeight: 6, strokeColor: '#1D2A44', strokeOpacity: 0.9, strokeStyle: 'solid', endArrow: true, zIndex: 2 }));
   for (const x of placed) {
     const mark = node('button', 'mark', String(x.n), { 'aria-label': `${x.n}번 ${x.spot.name}` });
     mark.style.background = CATS[x.cat].ink;
@@ -109,7 +109,7 @@ export async function showPlaces({ box, key, center, permit, places, base, open,
   if (!target) return;
   if (live.el.parentNode !== target) target.replaceChildren(live.el);
   live.map.relayout();
-  clear(live.base); clear(live.line); clear(live.pins); live.bubble?.setMap(null); live.bubble = null;
+  clear(live.base); clear(live.line); clear(live.leg); clear(live.road); clear(live.pins); live.bubble?.setMap(null); live.bubble = null;
   if (base) overlay(live.base, at(base), node('span', 'from', base.name), 0.5, 4);
   for (const [i, p] of places.entries()) {
     if (!p.lat) continue;
@@ -122,17 +122,22 @@ export async function showPlaces({ box, key, center, permit, places, base, open,
   if (focus?.lat) { live.map.setLevel(3); openBubble(focus, focus.kind || CATS[focus.cat].name, open, 1.4); } else fit([...(base ? [base] : []), ...places.filter((p) => p.lat)]);
 }
 
-// 고른 이동수단에 맞춰 정류소, 주차장, 렌터카 업체를 표시한다.
-export function setPins(pins, leg) {
+// 고른 이동수단에 맞춰 정류소, 주차장, 렌터카 업체를 표시한다. road 가 있으면 곧은 선 대신 실제 길을 그린다.
+export function setPins(pins, leg, road) {
   if (!live) return;
-  clear(live.pins);
+  clear(live.pins); clear(live.road);
+  if (road?.path.length > 1) {
+    clear(live.leg);
+    const path = road.path.map(([lat, lng]) => at({ lat, lng }));
+    live.road.push(new live.maps.Polyline({ map: live.map, path, strokeWeight: 10, strokeColor: '#FFFFFF', strokeOpacity: 0.9, strokeStyle: 'solid', zIndex: 2 }), new live.maps.Polyline({ map: live.map, path, strokeWeight: 6, strokeColor: road.color, strokeOpacity: 1, strokeStyle: 'solid', endArrow: true, zIndex: 3 }));
+  }
   for (const p of pins) {
     if (!p.lat) continue;
     const el = node('button', 'pin', p.label, { 'aria-label': `${p.label} ${p.name}` });
-    el.onclick = () => openBubble(p, p.sub || p.label, null, 1.4);
+    el.onclick = () => openBubble(p, p.sub || p.label, p.open || null, 1.4);
     overlay(live.pins, at(p), el, 0.5, 3);
   }
   // 표시가 지도 밖에 생기면 보이지 않으므로 구간과 함께 모두 보이게 맞춘다.
   const shown = pins.filter((p) => p.lat);
-  if (shown.length && leg?.from.lat && leg?.to.lat) { live.view = ''; fit([leg.from, leg.to, ...shown]); }
+  if ((shown.length || road) && leg?.from.lat && leg?.to.lat) { live.view = ''; fit([leg.from, leg.to, ...shown, ...(road?.path || []).map(([lat, lng]) => ({ lat, lng }))]); }
 }

@@ -4,7 +4,9 @@ import { call } from './bridge.js';
 import { showMap, setPins, showPlaces, searchPlaces } from './kakaomap.js';
 import { samePlace } from './same.js';
 import { CHECKED, LINKS, PASS_SPOTS, PASS_MORE, STAY_DEALS, TOUR_CARD, HALF_TRIP, localOf, onnuriOf, passOf, passAdvice, saving, cardPaused } from './deals.js';
-import { buildDay, candidates, splitBudget, estimate, distanceKm } from './plan.js';
+import { buildDay, candidates, splitBudget, estimate, distanceKm, sightsOnWay } from './plan.js';
+import { EASE_CHECKED, desksOf, CALL_CENTER, CALL_TAXI } from './ease.js';
+import { track, tracking, setTracking } from './track.js';
 
 const $app = document.getElementById('app'), $sheet = document.getElementById('sheet'), $live = document.getElementById('live');
 const STEPS = ['region', 'days', 'taste', 'plan', 'spend'];
@@ -32,7 +34,7 @@ const say = (t) => { $live.textContent = ''; setTimeout(() => { $live.textConten
 const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ---------- 상태 ----------
-const fresh = () => ({ step: 'region', region: 'jeonju', stay: 2, near: 'iksan', date: localDate(new Date(Date.now() + 86400000)), budget: 50000, like: ['eat', 'shop'], day: 0, plan: null, want: [] });
+const fresh = () => ({ step: 'region', region: 'jeonju', stay: 2, near: 'iksan', date: localDate(new Date(Date.now() + 86400000)), budget: 50000, like: ['eat', 'shop'], day: 0, plan: null, want: [], easy: false });
 let st = fresh();
 try {
   const old = JSON.parse(localStorage.getItem(KEY));
@@ -105,13 +107,22 @@ async function mix(button) {
     for (const k of need) wish[k] = st.want.filter((w) => w.region === k).map((w) => w.spot);
     st.plan = Array.from({ length: st.stay }, (_, d) => {
       const k = regionOfDay(d), later = Array.from({ length: st.stay - d - 1 }, (_, i) => regionOfDay(d + 1 + i)).filter((x) => x === k).length * 4;
-      return buildDay(spotsBy[k].spots, REGIONS[k], d, st.like, used, wish[k], later);
+      return buildDay(spotsBy[k].spots, REGIONS[k], d, st.like, used, wish[k], later, st.easy);
     });
+    st.trip = Math.random().toString(36).slice(2, 12); logTrip();
     st.day = 0; ui.leg = 0; ui.mode = null; ui.focus = false;
     goStep('plan');
     loadBenefits();
   } catch (e) { button.disabled = false; button.textContent = '다시 비비기'; say(e.message); alertBox(e.message); }
 }
+// 이용 통계. 이름과 위치는 보내지 않고, 직접 적은 장소 이름도 지운다.
+const publicName = (p) => (p.custom && !p.desk ? '직접 넣은 곳' : p === ui.here ? '지금 있는 곳' : p.name);
+function logTrip() {
+  if (!st.plan || !st.trip) return;
+  track('trip', { trip: st.trip, region: st.region, near: st.stay === 3 ? st.near : null, stay: st.stay, date: st.date, budget: st.budget, like: st.like, easy: Boolean(st.easy),
+    days: st.plan.map((day, d) => ({ region: regionOfDay(d), stops: day.map((x) => ({ name: publicName(x.spot), cat: x.cat, lat: x.spot.custom && !x.spot.desk ? null : x.spot.lat, lng: x.spot.custom && !x.spot.desk ? null : x.spot.lng })) })) });
+}
+const logMove = (from, to, mode) => st.trip && track('move', { trip: st.trip, region: regionOfDay(st.day), from: publicName(from), to: publicName(to), mode });
 function alertBox(text) { openSheet('잠깐만요', h('p', {}, text)); }
 
 // ---------- 공통 화면 ----------
@@ -159,8 +170,9 @@ function regionView() {
     h('div', { class: 'g5' }, Object.entries(REGIONS).map(([id, x]) => h('button', { class: 'pick low', 'data-r': id, 'aria-pressed': String(id === st.region), onclick: () => choose(id) }, x.name))),
     h('div', { class: 'note yolk' }, h('strong', {}, `${r.name}, ${r.line}`), h('span', {}, `먹거리 ${r.eatText}`), h('span', {}, `볼거리 ${r.seeText}`)),
     festBox(st.region, st.date, false),
-    h('div', { class: 'end' }, h('button', { class: 'go line', onclick: () => openAll('want') }, mine ? `고른 곳 ${mine}곳` : '가고 싶은 곳 고르기'), h('button', { class: 'go', onclick: () => goStep('days') }, '여행하기')),
+    h('div', { class: 'end' }, h('button', { class: 'go line', onclick: () => openAll('want') }, mine ? `고른 곳 ${mine}곳` : '가고 싶은 곳 고르기'), h('button', { class: 'go', onclick: () => { track('use', { region: st.region, what: 'start' }); goStep('days'); } }, '여행하기')),
     h('button', { class: 'small', onclick: () => openThrift() }, `${r.name} 할인 정보 미리 보기`),
+    h('p', { class: 'src' }, tracking() ? '더 나은 관광 정책을 위해 고른 지역, 코스, 이동 방법을 이름과 위치 없이 모아요. ' : '이용 통계에 보태지 않고 있어요. ', h('button', { onclick: () => { setTracking(!tracking()); draw(); } }, tracking() ? '보태지 않기' : '다시 보태기')),
     h('p', { class: 'src' }, h('button', { onclick: () => { location.hash = 'check'; } }, '공공데이터 연결 점검')))];
 }
 
@@ -179,6 +191,9 @@ function daysView() {
     h('p', { class: 'soft' }, '숙박비와 교통비는 빼고 계산해요'),
     st.stay === 3 && h('div', { class: 'note' }, h('strong', {}, '셋째 날은 옆 동네로 가요'),
       h('div', { class: 'row' }, r.near.map((id) => [id, REGIONS[id]]).map(([id, x]) => h('button', { class: 'small', 'data-n': id, 'aria-pressed': String(id === st.near), onclick: () => set({ near: id, plan: null }, `[data-n=${id}]`) }, x.name)))),
+    h('h2', {}, '함께 가는 사람'),
+    h('button', { class: 'pick', 'data-e': 1, 'aria-pressed': String(Boolean(st.easy)), onclick: () => set({ easy: !st.easy, plan: null }, '[data-e]') }, '휠체어나 유모차와 함께 가요'),
+    st.easy && h('p', { class: 'soft' }, '편의시설 정보가 있는 곳을 먼저 고르고, 걷는 길은 편한 길로 안내해요.'),
     h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => goStep('taste') }, '하고 싶은 것 고르기')))];
 }
 
@@ -205,9 +220,10 @@ function dayTabs() {
     return h('button', { class: 'tab', 'data-d': d, 'aria-pressed': String(d === st.day), onclick: () => { ui.leg = 0; ui.mode = null; ui.focus = false; set({ day: d }, `[data-d="${d}"]`); } }, DAY[d], h('small', {}, `${x.getMonth() + 1}월 ${x.getDate()}일 ${REGIONS[regionOfDay(d)].name}`));
   }));
 }
-const splitDay = () => splitBudget(st.budget, st.like, [...new Set(st.plan[st.day].map((x) => x.cat))]);
+const splitDay = () => splitBudget(st.budget, st.like, [...new Set(st.plan[st.day].filter((x) => !x.spot.desk).map((x) => x.cat))]);
+const easyTag = (p) => (live(p).easy ? h('span', { class: 'tag easy' }, '무장애 정보') : null);
 function cashFor(cat) {
-  const same = st.plan[st.day].filter((x) => x.cat === cat).length || 1;
+  const same = st.plan[st.day].filter((x) => x.cat === cat && !x.spot.desk).length || 1;
   return Math.floor(splitDay()[cat] / same / 100) * 100;
 }
 const benefitTag = (id) => {
@@ -238,17 +254,18 @@ function planView() {
     stops.length ? h('ol', { class: 'stops' }, stops.map((x, i) => {
       const n = st.like.indexOf(x.cat) + 1;
       return h('li', { class: 'stop' }, picture(x, 38),
-        h('button', { class: 'what', 'data-i': i, onclick: () => stopSheet(i) }, h('span', { class: 'when' }, `${x.time} ${CATS[x.cat].name}`), h('strong', {}, x.spot.name), menuLine(x.spot.id),
-          h('span', { class: `cash${n ? ' like' : ''}` }, `예산 ${won(cashFor(x.cat))}${n ? `, 내 취향 ${n}번` : ''}`), h('span', { class: 'row' }, hotTag(x.spot), passTag(x.spot, regionOfDay(st.day)), benefitTag(x.spot.id), buzzTag(x.spot.id), starTag(x.spot))),
-        h('button', { class: 'small', 'data-w': i, 'aria-label': `${x.spot.name} 바꾸기`, onclick: () => swap(i) }, '바꾸기'));
+        h('button', { class: 'what', 'data-i': i, onclick: () => stopSheet(i) }, h('span', { class: 'when' }, `${x.time} ${x.spot.desk || CATS[x.cat].name}`), h('strong', {}, x.spot.name), menuLine(x.spot.id),
+          !x.spot.desk && h('span', { class: `cash${n ? ' like' : ''}` }, `예산 ${won(cashFor(x.cat))}${n ? `, 내 취향 ${n}번` : ''}`), h('span', { class: 'row' }, hotTag(x.spot), passTag(x.spot, regionOfDay(st.day)), benefitTag(x.spot.id), buzzTag(x.spot.id), easyTag(x.spot), starTag(x.spot))),
+        !x.spot.desk && h('button', { class: 'small', 'data-w': i, 'aria-label': `${x.spot.name} 바꾸기`, onclick: () => swap(i) }, '바꾸기'));
     })) : h('p', {}, '이날 일정이 비어 있어요. 장소를 추가해 보세요.'),
     hotelRow(),
     festBox(regionOfDay(st.day), dateOfDay(st.day), true),
     h('div', { class: 'two' }, h('button', { class: 'small', onclick: () => openFood() }, '맛집 찾기'), h('button', { class: 'small', onclick: () => openAll('add') }, '장소 더 보기')),
+    h('button', { class: 'small', onclick: openEase }, '휠체어·유모차로 다니기'),
     h('div', { class: 'sum' }, h('span', {}, '이날 한 사람 예산'), h('strong', {}, won(st.budget))),
     h('button', { class: 'small', onclick: () => openThrift() }, `${REGIONS[regionOfDay(st.day)].name} 알뜰하게 여행하기`),
     sourceLine(),
-    h('div', { class: 'end' }, h('button', { class: 'go line', disabled: !stops.length, onclick: () => { ui.leg = 0; ui.mode = null; ui.focus = false; goStep('map'); } }, '지도와 이동'), h('button', { class: 'go', onclick: () => goStep('spend') }, '어디에 쓸지 보기')))];
+    h('div', { class: 'end' }, h('button', { class: 'go line', disabled: !stops.length, onclick: () => { ui.leg = 0; ui.mode = null; ui.focus = false; logTrip(); goStep('map'); } }, '지도와 이동'), h('button', { class: 'go', onclick: () => { logTrip(); goStep('spend'); } }, '어디에 쓸지 보기')))];
 }
 const usedIds = () => new Set(st.plan.flat().map((x) => x.spot.id));
 async function swap(i) {
@@ -257,7 +274,7 @@ async function swap(i) {
     const { spots } = await loadSpots(region);
     stop.seen = [...(stop.seen || []), stop.spot.id];
     const near = day[i - 1]?.spot.lat ? day[i - 1].spot : day.find((x, k) => k !== i && x.spot.lat)?.spot || null;
-    const pick = (skip) => candidates(spots, stop.cat, { near, used: new Set([...usedIds(), ...skip]), featured: REGIONS[region].featured })[0];
+    const pick = (skip) => candidates(spots, stop.cat, { near, used: new Set([...usedIds(), ...skip]), featured: REGIONS[region].featured, easy: st.easy })[0];
     let next = pick(stop.seen);
     if (!next) { stop.seen = [stop.spot.id]; next = pick(stop.seen); } // 끝까지 봤으면 처음부터 다시
     if (!next) return say('바꿀 만한 다른 장소가 없어요');
@@ -293,7 +310,9 @@ function placeInfo(p, region = regionOfDay(st.day)) {
   const img = (src, alt, cls) => h('img', { class: cls, src, alt, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() });
   const food = ['eat', 'rest'].includes(p.cat) && p.type !== '32', first = h('div', {}), firstDraw = () => { const t = tasteBy[p.id]; first.replaceChildren(...[food && t?.menu && h('div', { class: 'note yolk' }, h('span', {}, t.from === 'tour' ? '대표 메뉴' : '블로그에 자주 나온 메뉴'), h('strong', {}, t.menu), t.more && h('span', {}, `다른 메뉴: ${t.more}`)), buzzTag(p.id)].filter(Boolean)); };
   firstDraw(); if (!tasteBy[p.id] && !p.custom && p.type !== '32') askTaste(region, [p]).then(firstDraw);
-  const photos = h('div', { class: 'photos' }, p.image && img(p.image, `${p.name} 사진`, 'hero')), more = h('div', { class: 'facts' }), reviews = h('div', { class: 'facts' });
+  const photos = h('div', { class: 'photos' }, p.image && img(p.image, `${p.name} 사진`, 'hero')), more = h('div', { class: 'facts' }), reviews = h('div', { class: 'facts' }), ease = h('div', { class: 'facts' });
+  if (p.desk) return [h('p', { class: 'soft' }, p.desk), p.about && h('p', {}, p.about), p.addr && h('p', {}, p.addr), p.tel && h('p', {}, h('a', { href: `tel:${p.tel}` }, p.tel)), h('p', { class: 'src' }, `${EASE_CHECKED}에 확인했어요. 남은 대수와 운영 시간은 가기 전에 전화로 확인해 주세요.`)];
+  if (same && live(same).easy) easyFacts(ease, region, same.id);
   if (same) {
     more.append(h('p', { class: 'soft' }, '장소 정보를 찾는 중'));
     call(`/api/place?region=${region}&id=${same.id}`).then((d) => {
@@ -315,12 +334,55 @@ function placeInfo(p, region = regionOfDay(st.day)) {
   }
   return [photos, first,
     hot.rank && h('div', { class: 'note yolk' }, h('strong', {}, `${hot.gu || REGIONS[region].city} 중심 관광지 ${hot.rank}위`), h('span', {}, `티맵 이동 자료에서 다른 관광지와 함께 많이 찾은 순위예요${month ? ` (${month.replace('-', '년 ')}월)` : ''}, 한국관광공사`)),
-    p.kind && h('p', { class: 'soft' }, p.kind), p.addr && h('p', {}, p.addr), p.tel && h('p', {}, /^[\d-]{7,}$/.test(p.tel) ? h('a', { href: `tel:${p.tel}` }, p.tel) : p.tel), more,
+    p.kind && h('p', { class: 'soft' }, p.kind), p.addr && h('p', {}, p.addr), p.tel && h('p', {}, /^[\d-]{7,}$/.test(p.tel) ? h('a', { href: `tel:${p.tel}` }, p.tel) : p.tel), more, ease,
     h('div', { class: 'two' }, h('div', { class: 'note' }, h('span', {}, '온누리상품권'), h('strong', {}, on)), h('div', { class: 'note' }, h('span', {}, '지역화폐'), h('strong', {}, lo))),
     h('p', { class: 'soft' }, '가맹점은 바뀔 수 있으니 결제 전에 가게에 확인해 주세요.'), starBox(p), reviews];
 }
+async function easyFacts(box, region, id) {
+  box.replaceChildren(h('h3', {}, '무장애 편의시설'), h('p', { class: 'soft' }, '편의시설을 찾는 중'));
+  try {
+    const { facts } = await call(`/api/easy?region=${region}&id=${id}`);
+    box.replaceChildren(h('h3', {}, '무장애 편의시설'), ...(facts.length ? [...facts.map(([k, v]) => h('p', { class: 'fact' }, h('b', {}, k), h('span', {}, v))), h('p', { class: 'src' }, '한국관광공사 무장애 여행 정보')] : [h('p', { class: 'soft' }, '자세한 편의시설은 아직 등록되지 않았어요')]));
+  } catch (e) { box.replaceChildren(h('h3', {}, '무장애 편의시설'), h('p', { class: 'soft' }, e.message)); }
+}
+// 휠체어·유모차 안내. 대여소를 코스에 넣어 빌리고 돌려주는 동선까지 이어지게 한다.
+function openEase() {
+  const region = regionOfDay(st.day), r = REGIONS[region], desks = desksOf(region), day = st.plan[st.day], tel = (n) => h('a', { href: `tel:${n}` }, n);
+  track('use', { region, what: 'ease' });
+  const put = async (e, desk, first) => {
+    e.currentTarget.disabled = true;
+    const p = await findDesk(region, desk), spot = { id: `${desk.id}-${first ? 'in' : 'out'}`, name: desk.name, addr: p.addr, lat: p.lat, lng: p.lng, tel: desk.tel || '', about: desk.text, image: '', cat: 'act', custom: true, desk: first ? '휠체어·유모차 빌리기' : '휠체어·유모차 돌려주기' };
+    const hour = Number((first ? day[0]?.time : day.at(-1)?.time || '16:00')?.slice(0, 2) || 10), time = `${String(first ? Math.max(9, hour - 1) : Math.min(22, hour + 1)).padStart(2, '0')}:00`;
+    day.splice(first ? 0 : day.length, 0, { cat: 'act', time, spot });
+    st.easy = true; ui.leg = 0; ui.mode = null; sheetBack = null; $sheet.close(); save(); draw(); say(`${desk.name}을 코스에 넣었어요`);
+  };
+  const list = h('div', { class: 'facts' }), known = day.filter((x) => live(x.spot).easy);
+  openSheet('휠체어·유모차로 다니기',
+    h('button', { class: 'pick', 'aria-pressed': String(Boolean(st.easy)), onclick: () => { st.easy = !st.easy; save(); draw(); openEase(); } }, st.easy ? '편한 길로 안내하는 중' : '걷는 길을 편한 길로 안내받기'),
+    h('h3', {}, `${r.name} 대여소`),
+    desks.length ? desks.map((x) => h('div', { class: 'note' }, h('strong', {}, x.name), h('span', {}, x.text), x.road && h('span', {}, `전주시 완산구 ${x.road}`), x.tel && h('span', {}, tel(x.tel)),
+      h('div', { class: 'row' }, ['in', 'out'].map((k) => { const has = day.some((y) => y.spot.id === `${x.id}-${k}`); return h('button', { class: 'small', disabled: has, onclick: (e) => put(e, x, k === 'in') }, has ? (k === 'in' ? '첫 코스에 넣음' : '마지막에 넣음') : k === 'in' ? '빌리고 출발하기' : '마지막에 돌려주기'); }))))
+      : h('p', {}, `${r.name}의 대여소는 아직 확인하지 못했어요. 관광안내 전화 `, tel('1330'), '에 물어보세요.'),
+    desks.length > 0 && h('p', { class: 'soft' }, '남은 대수와 돌려주는 시간은 가기 전에 확인해 주세요.'),
+    h('h3', {}, '이날 코스의 편의시설'),
+    known.length ? h('div', { class: 'row' }, known.map((x) => h('button', { class: 'small', onclick: () => { list.scrollIntoView({ block: 'nearest' }); easyFacts(list, region, twin(x.spot, region)?.id || x.spot.id); } }, x.spot.name))) : h('p', { class: 'soft' }, spotsBy[region]?.easyReady ? '이날 코스에는 편의시설 정보가 등록된 곳이 없어요. 장소마다 전화로 확인해 주세요.' : '장소별 편의시설 자료를 아직 연결하지 않았어요. 장소마다 전화로 확인해 주세요.'), list,
+    h('h3', {}, '교통약자 콜택시'),
+    h('div', { class: 'note' }, h('span', {}, `${r.name} `, tel(CALL_TAXI[region])), h('span', {}, '전북에 살지 않는 분: 광역이동지원센터 ', tel(CALL_CENTER)), h('span', {}, '휠체어를 탄 채로 탈 수 있는 차예요. 여행으로 잠시 온 분도 탈 수 있지만 서류 심사가 있어 며칠 전에 미리 등록해야 해요.')),
+    h('p', { class: 'src' }, `전주시, 투어전북, 전북광역이동지원센터 누리집에서 ${EASE_CHECKED}에 확인했어요.`));
+}
+async function findDesk(region, desk) {
+  const near = spotsBy[region]?.spots.find((x) => x.name.replace(/\s/g, '').includes(desk.near)), center = near || { lat: REGIONS[region].center[0], lng: REGIONS[region].center[1] };
+  const back = { addr: desk.road || near?.addr || '', lat: near?.lat || null, lng: near?.lng || null };
+  if (!config.kakaoKey) return back;
+  try {
+    const ask = async (q) => (await searchPlaces({ key: config.kakaoKey, q, group: '', center: [center.lat, center.lng], radius: 20000, permit: async () => (await call('/api/search-permit', { method: 'POST' })).ok })).items;
+    const flat = (v) => String(v || '').replace(/\s/g, ''), fits = (x) => (desk.road ? `${flat(x.road_address_name)} `.includes(`${flat(desk.road)} `) : flat(x.place_name).includes(flat(desk.near)) || flat(x.place_name) === flat(desk.name)) && distanceKm(center, { lat: Number(x.y), lng: Number(x.x) }) < 8;
+    const hit = (await ask(desk.q)).find(fits) || (desk.road && (await ask(`전주시 완산구 ${desk.road}`)).find(fits));
+    return hit ? { addr: hit.road_address_name || hit.address_name, lat: Number(hit.y), lng: Number(hit.x) } : back;
+  } catch { return back; }
+}
 function stopSheet(i) {
-  const day = st.plan[st.day], x = day[i], p = x.spot, food = ['eat', 'rest'].includes(x.cat), kind = x.cat === 'rest' ? 'CE7' : 'FD6';
+  const day = st.plan[st.day], x = day[i], p = x.spot, food = ['eat', 'rest'].includes(x.cat) && !p.desk, kind = x.cat === 'rest' ? 'CE7' : 'FD6';
   const around = String(p.lat ? i : Math.max(-1, day.findIndex((y) => y.spot.lat)));
   openSheet(p.name, placeInfo(p),
     food && h('button', { class: 'go line', onclick: () => openFood({ kind, base: around, fix: i }) }, x.cat === 'rest' ? '근처 카페에서 고르기' : '근처 맛집에서 고르기'),
@@ -399,6 +461,7 @@ const KINDS = { FD6: '맛집', CE7: '카페', street: '노점', '': '모두' };
 const STREET = ['포장마차', '야시장', '닭꼬치', '호떡', '붕어빵', '분식'], STREET_OK = /포장마차|야시장|길거리|노점|호떡|붕어빵|꽈배기|분식|떡볶이|핫도그|닭꼬치|토스트|간식|도넛|푸드트럭|튀김|순대|어묵/;
 const CAT_OF = { FD6: 'eat', CE7: 'rest', AT4: 'see', CT1: 'act', MT1: 'shop' };
 function openFood({ q = '', kind = 'FD6', base, fix = null } = {}) {
+  track('use', { region: regionOfDay(st.day), what: 'food' });
   const at = st.plan[st.day].findIndex((x) => x.spot.lat), from = st.step === 'food' ? ui.food?.back || 'plan' : st.step;
   ui.food = { q, kind, base: base ?? (ui.here ? 'here' : String(at)), fix, back: from, list: [], more: false, page: 1, state: 'new', focus: null };
   sheetBack = null; if ($sheet.open) $sheet.close();
@@ -519,7 +582,7 @@ function drawnMap(stops) {
       s('text', { y: 46, 'text-anchor': 'middle', 'font-size': 15, 'font-weight': 700, fill: '#1D2A44', stroke: '#FFF8E8', 'stroke-width': 5, 'paint-order': 'stroke' }, name)); }));
 }
 // 실제 지도. 열지 못하거나 하루 한도를 넘으면 그림 지도로 바꾼다.
-let pins = [];
+let pins = [], road = null;
 async function realMap(stops, leg) {
   try {
     await showMap({
@@ -527,7 +590,7 @@ async function realMap(stops, leg) {
       permit: async () => (await call('/api/map-permit', { method: 'POST' })).ok, stops, here: ui.here, leg, focusLeg: ui.focus, open: stopSheet, show: ui.show,
     });
     ui.show = null;
-    if (pins.length) setPins(pins, leg); else setPins([]);
+    setPins(pins, leg, road);
   } catch (e) {
     if (st.step !== 'map' || !ui.real) return;
     ui.real = false;
@@ -535,7 +598,7 @@ async function realMap(stops, leg) {
     draw();
   }
 }
-const showPins = (list) => { pins = list; if (ui.real) setPins(pins, legs()[ui.leg] || legs()[0]); };
+const showPins = (list, line = null) => { pins = list; road = line; if (ui.real) setPins(pins, legs()[ui.leg] || legs()[0], road); };
 const kmText = (km) => (km < 1 ? `${Math.round(km * 100) * 10}m` : `${km.toFixed(1)}km`);
 
 const minText = (m) => (m < 60 ? `${m}분` : `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`);
@@ -549,19 +612,19 @@ function mapView() {
   const stops = st.plan[st.day], list = legs(), leg = list[ui.leg] || list[0];
   ui.real ??= Boolean(config.kakaoKey); // 키가 있으면 실제 지도를 먼저 보여 준다.
   const box = h('div', { class: 'map', id: ui.real ? 'realmap' : null });
-  pins = [];
+  pins = []; road = null;
   if (ui.real) { box.append(h('p', {}, '지도를 여는 중')); setTimeout(() => realMap(stops, leg)); } else box.append(drawnMap(stops));
   const panel = h('div', { class: 'list', 'aria-live': 'polite' });
-  if (leg) { const near = leg.from.lat && leg.to.lat && distanceKm(leg.from, leg.to) < 1.2; ui.mode ||= near ? 'walk' : 'bus'; legPanel(panel, leg, ui.mode); }
+  if (leg) { const near = leg.from.lat && leg.to.lat && distanceKm(leg.from, leg.to) < 1.2; ui.mode ||= near ? 'walk' : st.easy ? 'car' : 'bus'; legPanel(panel, leg, ui.mode); }
   return [top('지도와 이동', () => goStep('plan')), dayTabs(), h('main', { class: 'body' },
     config.kakaoKey && h('div', { class: 'mode' }, press(!ui.real, '그림 지도', () => { ui.real = false; draw(); }, 'small'), press(ui.real, '실제 지도', () => { ui.real = true; ui.mapNote = ''; draw(); }, 'small')),
     ui.mapNote && h('p', { class: 'note warn', role: 'status' }, ui.mapNote),
-    box, h('p', { class: 'soft' }, ui.real ? '번호를 누르면 장소가 보여요. 선은 순서를 나타내며 실제 길은 아니에요.' : '그림 지도는 순서를 보는 용도예요. 거리는 아래 구간별 이동 방법에서 확인해요.'),
-    ui.real && ui.focus && h('button', { class: 'small', onclick: () => { ui.focus = false; draw(); } }, '하루 전체 보기'), h('button', { class: 'small', onclick: () => openFood() }, '근처 맛집 찾기'),
-    h('button', { class: 'small', onclick: (e) => locate(e) }, ui.here ? '내 위치 다시 찾기' : '지금 내 위치에서 출발하기'),
+    box, h('p', { class: 'soft' }, ui.real ? '굵은 선은 고른 구간의 길, 점선은 하루 순서예요. 번호를 누르면 장소가 보여요.' : '그림 지도는 순서를 보는 용도예요. 길 모양은 실제 지도에서 볼 수 있어요.'),
+    ui.real && ui.focus && h('button', { class: 'small', onclick: () => { ui.focus = false; draw(); } }, '하루 전체 보기'), h('div', { class: 'two' }, h('button', { class: 'small', onclick: () => openFood() }, '근처 맛집 찾기'),
+      h('button', { class: 'small', onclick: (e) => locate(e) }, ui.here ? '내 위치 다시 찾기' : '내 위치에서 출발')),
     leg && [h('h2', {}, '구간별 이동 방법'),
-      h('div', { class: 'row' }, list.map((l, i) => h('button', { class: 'small', 'data-l': i, 'aria-pressed': String(l === leg), style: 'white-space:normal;text-align:left', onclick: () => { ui.leg = i; ui.mode = null; ui.focus = true; draw(`[data-l="${i}"]`); } }, `${l.from.name} → ${l.to.name}`))),
-      h('div', { class: 'mode' }, Object.entries(MODES).map(([k, name]) => h('button', { class: 'small', 'data-m': k, 'aria-pressed': String(k === ui.mode), onclick: () => { ui.mode = k; draw(`[data-m=${k}]`); } }, name))), panel],
+      h('div', { class: 'row' }, list.map((l, i) => h('button', { class: 'small', 'data-l': i, 'aria-pressed': String(l === leg), style: 'white-space:normal;text-align:left', onclick: () => { ui.leg = i; ui.mode = null; ui.walk = null; ui.shop = null; ui.focus = true; draw(`[data-l="${i}"]`); } }, `${l.from.name} → ${l.to.name}`))),
+      h('div', { class: 'mode' }, Object.entries(MODES).map(([k, name]) => h('button', { class: 'small', 'data-m': k, 'aria-pressed': String(k === ui.mode), onclick: () => { ui.mode = k; ui.shop = null; draw(`[data-m=${k}]`); } }, name))), panel],
     h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => goStep('spend') }, '어디에 쓸지 보기')))];
 }
 function locate(e, then) {
@@ -579,9 +642,24 @@ async function legPanel(panel, { from, to }, mode) {
     return put(h('p', {}, `${lost.name}의 위치를 아직 몰라요.`), config.kakaoKey ? h('button', { class: 'small', onclick: () => openFood({ q: lost.name, kind: '', base: 'area', fix: i }) }, '지도에서 찾기') : h('p', { class: 'soft' }, '카카오맵 키를 넣으면 앱 안에서 위치를 찾을 수 있어요.'));
   }
   const e = estimate(from, to, mode === 'walk' || mode === 'bike' ? mode : 'car');
-  const head = h('p', {}, h('b', {}, `예상 ${minText(e.min)}`), `, 약 ${kmText(e.km)}`);
-  if (mode === 'walk') return put(head, e.km > 3 && h('p', {}, '걷기에는 멀어요. 버스나 차를 추천해요.'));
-  if (mode === 'bike') return put(head, st.plan && regionOfDay(st.day) === 'jeonju' && h('p', {}, '전주에는 공영자전거 꽃싱이가 있어요. 대여소와 운영 여부를 확인하고, 안전모를 꼭 써 주세요.'));
+  const guess = h('p', {}, h('b', {}, `예상 ${minText(e.min)}`), `, 약 ${kmText(e.km)}`);
+  logMove(from, to, mode);
+  if (mode === 'walk') return walkPanel(put, stale, { from, to }, e, guess);
+  if (mode === 'bike') return put(guess, st.plan && regionOfDay(st.day) === 'jeonju' && h('p', {}, '전주에는 공영자전거 꽃싱이가 있어요. 대여소와 운영 여부를 확인하고, 안전모를 꼭 써 주세요.'));
+  let head = guess;
+  if (mode === 'car' || mode === 'rental') {
+    put(h('p', {}, '길을 찾는 중'));
+    // 렌터카 업체를 고르면 그 업체에서 출발지까지 가는 길을 먼저 보여 준다.
+    const [a, b] = ui.shop ? [ui.shop, from] : [from, to];
+    try {
+      const r = await askRoute(a, b, 'car');
+      if (stale()) return;
+      road = { path: r.path, color: '#2468C8' };
+      head = [ui.shop && h('p', {}, h('b', {}, `${a.name} → ${b.name}`)), h('p', {}, h('b', {}, minText(Math.max(1, Math.round(r.sec / 60)))), `, ${kmText(r.m / 1000)}`, r.toll ? `, 통행료 ${won(r.toll)}` : ''), h('p', { class: 'soft' }, `지금 교통 상황 기준이에요.${r.taxi && !ui.shop ? ` 택시를 타면 약 ${won(r.taxi)}이에요.` : ''}`), steps(r.steps, '운전 길 안내', '운전 중에는 화면을 보지 말고, 출발하기 전에 살펴보세요.'), h('p', { class: 'src' }, '길 자료: 카카오모빌리티'),
+        ui.shop && h('button', { class: 'small', onclick: () => { ui.shop = null; draw(); } }, `${from.name} → ${to.name} 길 보기`)];
+      showPins([], road);
+    } catch (err) { if (stale()) return; head = [guess, h('p', { class: 'soft' }, `${err.message}. 직선거리로 어림한 값이에요.`)]; }
+  }
   put(mode === 'bus' ? null : head, h('p', {}, '찾는 중'));
   try {
     if (mode === 'bus') {
@@ -593,14 +671,45 @@ async function legPanel(panel, { from, to }, mode) {
     if (mode === 'car') {
       const r = await call(`/api/parking?at=${to.lat.toFixed(6)},${to.lng.toFixed(6)}`);
       if (stale()) return;
-      showPins(r.items.map((x) => ({ ...x, label: 'P', sub: '주차장' })));
-      return put(head, !r.ready ? h('p', {}, '주차장 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`${to.name}에서 ${kmText(p.m / 1000)}`, p.kind, p.fee, p.slots && `${p.slots}면`].filter(Boolean).join(', '))) : h('p', {}, '근처 주차장을 찾지 못했어요'));
+      showPins(r.items.map((x) => ({ ...x, label: 'P', sub: '주차장' })), road);
+      return put(head, h('h3', {}, '도착지 주차장'), st.easy && h('p', { class: 'soft' }, '장애인 주차 자리가 있는지는 주차장에 확인해 주세요.'), !r.ready ? h('p', {}, '주차장 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`${to.name}에서 ${kmText(p.m / 1000)}`, p.kind, p.fee, p.slots && `${p.slots}면`].filter(Boolean).join(', '))) : h('p', {}, '근처 주차장을 찾지 못했어요'));
     }
     const r = await call(`/api/rental?at=${from.lat.toFixed(6)},${from.lng.toFixed(6)}`);
     if (stale()) return;
-    showPins(r.items.map((x) => ({ ...x, label: '렌터카', sub: '렌터카 업체' })));
-    return put(head, !r.ready ? h('p', {}, '렌터카 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`출발지에서 ${kmText(p.m / 1000)}`, p.small && `소형차 ${won(p.small)}`, p.open && p.close && `${p.open}~${p.close}`].filter(Boolean).join(', '), h('br'), /^[\d-]{7,}$/.test(p.tel) && h('a', { href: `tel:${p.tel}` }, p.tel))) : h('p', {}, '근처 업체를 찾지 못했어요'), h('p', { class: 'soft' }, '남은 차와 요금은 업체에 확인해 주세요.'));
+    showPins(r.items.map((x) => ({ ...x, label: '렌터카', sub: '렌터카 업체' })), road);
+    return put(head, h('h3', {}, '출발지 근처 렌터카'), !r.ready ? h('p', {}, '렌터카 자료를 아직 받지 않았어요') : r.items.length ? r.items.map((p) => h('div', {}, h('b', {}, p.name), h('br'), [`출발지에서 ${kmText(p.m / 1000)}`, p.small && `소형차 ${won(p.small)}`, p.open && p.close && `${p.open}~${p.close}`].filter(Boolean).join(', '), h('br'), /^[\d-]{7,}$/.test(p.tel) && h('a', { href: `tel:${p.tel}` }, p.tel), p.lat && ui.shop?.name !== p.name && [h('br'), h('button', { class: 'small', onclick: () => { ui.shop = p; draw('[data-m=rental]'); } }, `여기서 ${from.name}까지 길 보기`)])) : h('p', {}, '근처 업체를 찾지 못했어요'), h('p', { class: 'soft' }, '남은 차와 요금은 업체에 확인해 주세요.'));
   } catch (err) { if (!stale()) put(mode === 'bus' ? null : head, h('p', {}, err.message)); }
+}
+
+const xy = (p) => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`;
+const askRoute = (a, b, mode, via = []) => call(`/api/route?from=${xy(a)}&to=${xy(b)}&mode=${mode}${via.length ? `&via=${via.map(xy).join('_')}` : ''}`);
+const steps = (list, title, warn) => list.length > 0 && h('details', { class: 'steps' }, h('summary', {}, `${title} ${list.length}단계`), warn && h('p', { class: 'note warn' }, warn), h('ol', {}, list.map((x) => h('li', {}, x.text, x.m > 0 && h('small', {}, ` ${kmText(x.m / 1000)}`)))));
+// 걷는 길. see: 가는 길의 구경거리를 들러서, walk: 바로, easy: 휠체어나 유모차로 편한 길
+async function walkPanel(put, stale, { from, to }, e, guess) {
+  const region = regionOfDay(st.day), sights = sightsOnWay(from, to, spotsBy[region]?.spots || [], { skip: usedIds(), easy: st.easy });
+  const kind = ui.walk || (st.easy ? 'easy' : sights.length ? 'see' : 'walk'), via = kind === 'see' || (kind === 'easy' && ui.withSights) ? sights : [];
+  const pick = (k, name) => h('button', { class: 'small', 'data-walk': k, 'aria-pressed': String(k === kind), onclick: () => { ui.walk = k; draw(`[data-walk=${k}]`); } }, name);
+  const tabs = h('div', { class: 'mode' }, sights.length > 0 && pick('see', '구경하며 걷기'), pick('walk', '바로 가기'), pick('easy', '편한 길'));
+  const more = [kind === 'easy' && [h('p', { class: 'soft' }, '카카오맵이 편한 길로 고른 길이에요. 턱이나 공사 구간이 있을 수 있으니 살피며 가세요.'), sights.length > 0 && h('button', { class: 'small', 'data-ws': 1, 'aria-pressed': String(Boolean(ui.withSights)), onclick: () => { ui.withSights = !ui.withSights; draw('[data-ws]'); } }, '가는 길에 구경도 하기')],
+    kind === 'see' && !sights.length && h('p', { class: 'soft' }, '이 구간에는 가까이 들를 구경거리가 없어요.'),
+    via.length > 0 && [h('h3', {}, '가는 길에 볼 곳'), h('ol', { class: 'shops' }, via.map((x, i) => h('li', {}, h('button', { class: 'shop', onclick: () => sightSheet(x) }, picture({ cat: x.cat, spot: x }, 34), h('span', { class: 'what' }, h('strong', {}, `${i + 1}. ${x.name}`), h('span', { class: 'when' }, CATS[x.cat].name), h('span', { class: 'row' }, hotTag(x), passTag(x, region), easyTag(x)))))))]].flat();
+  const pinsOf = () => via.map((x, i) => ({ ...x, label: `구경 ${i + 1}`, sub: CATS[x.cat].name, open: sightSheet }));
+  put(tabs, h('p', {}, '길을 찾는 중'), ...more);
+  if (e.km > 12) return put(guess, h('p', {}, '걷기에는 멀어요. 버스나 차를 추천해요.'));
+  try {
+    const r = await askRoute(from, to, kind === 'easy' ? 'easy' : 'walk', via);
+    if (stale()) return;
+    showPins(pinsOf(), { path: r.path, color: kind === 'easy' ? '#6B4AA0' : '#1E7A55' });
+    put(tabs, h('p', {}, h('b', {}, minText(Math.max(1, Math.round(r.sec / 60)))), `, ${kmText(r.m / 1000)}`, via.length ? ', 구경하는 시간은 빼고 걷는 시간만' : ''), r.m > 3000 && h('p', {}, '오래 걸어야 해요. 버스나 차도 살펴보세요.'), ...more, steps(r.steps, '걷는 길 안내'), h('p', { class: 'src' }, '길 자료: 카카오맵, 볼 곳: 한국관광공사'));
+  } catch (err) { if (!stale()) { showPins(pinsOf()); put(tabs, guess, h('p', { class: 'soft' }, `${err.message}. 직선거리로 어림한 값이에요.`), ...more); } }
+}
+function sightSheet(p) {
+  openSheet(p.name, placeInfo(p), inPlan(p) ? h('p', { class: 'note' }, '이미 일정에 있어요') : h('button', { class: 'go', onclick: () => {
+    const day = st.plan[st.day], i = Math.max(0, day.findIndex((x) => x.spot === (legs()[ui.leg] || legs()[0]).to));
+    day.splice(i, 0, { cat: p.cat, time: day[i].time, spot: p }); // 두 장소 사이에 넣고 뒤 시간은 한 시간씩 미룬다.
+    for (let n = i + 1; n < day.length; n++) day[n].time = `${String(Math.min(22, Number(day[n].time.slice(0, 2)) + 1)).padStart(2, '0')}:00`;
+    ui.mode = null; ui.walk = null; sheetBack = null; $sheet.close(); save(); draw(); say(`추가했어요: ${p.name}`); loadBenefits();
+  } }, '이 사이에 들르기'));
 }
 
 // ---------- 6. 소비 안내 ----------
@@ -612,7 +721,7 @@ function spendView() {
   return [top('이렇게 써 봐요', () => goStep('plan')), dayTabs(), h('main', { class: 'body' },
     h('div', { class: 'sum' }, h('h2', {}, `하루 ${won(st.budget)} 나누기`), h('span', { class: 'soft' }, `총 ${won(st.budget * st.stay)}`)),
     h('div', { class: 'bar', 'aria-hidden': 'true' }, parts.map(([k, v]) => h('div', { style: `width:${(v / st.budget) * 100}%;background:${CATS[k].ink}` }))),
-    h('ul', { class: 'parts' }, parts.map(([k, v]) => h('li', {}, h('i', { style: `background:${CATS[k].ink}` }), h('b', {}, CATS[k].name), h('span', {}, day.filter((x) => x.cat === k).map((x) => x.spot.name).join(', ')), h('b', {}, won(v))))),
+    h('ul', { class: 'parts' }, parts.map(([k, v]) => h('li', {}, h('i', { style: `background:${CATS[k].ink}` }), h('b', {}, CATS[k].name), h('span', {}, day.filter((x) => x.cat === k && !x.spot.desk).map((x) => x.spot.name).join(', ')), h('b', {}, won(v))))),
     h('p', { class: 'soft' }, '실제 가격이 아니라 취향 순서에 따라 나눈 예산이에요.'),
     h('button', { class: 'small', onclick: () => openThrift() }, '지역화폐·투어패스로 아끼는 방법'),
     h('h2', {}, `${r.name}에서 사 가면 좋은 것`),
@@ -625,7 +734,7 @@ function spendView() {
 }
 
 // ---------- 알뜰 여행 안내 ----------
-function openThrift() { ui.thriftBack = st.step; goStep('thrift'); }
+function openThrift() { track('use', { region: st.plan ? regionOfDay(st.day) : st.region, what: 'thrift' }); ui.thriftBack = st.step; goStep('thrift'); }
 const dateOfDay = (d) => { const x = new Date(st.date + 'T00:00:00'); x.setDate(x.getDate() + d); return localDate(x); };
 const link = (href, text) => h('a', { class: 'small', href, target: '_blank', rel: 'noopener' }, text);
 function thriftView() {
@@ -679,7 +788,7 @@ async function kakaoStays(region, have) {
   } catch { break; }
   return out;
 }
-function openHotel() { ui.hotelBack = st.step; ui.hotelN = 20; goStep('hotel'); }
+function openHotel() { track('use', { region: regionOfDay(st.day), what: 'hotel' }); ui.hotelBack = st.step; ui.hotelN = 20; goStep('hotel'); }
 function hotelRow() {
   if (st.day >= st.stay - 1) return null;
   const x = night(st.day);
@@ -718,7 +827,7 @@ function checkView() {
     } catch (e) { list.replaceChildren(h('li', {}, e.message)); }
   };
   run();
-  return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (설정 이름: DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (설정 이름: KAKAO_JS_KEY)'}`, h('br'), `블로그 후기 키: ${config.hasReviewKey ? '들어 있음' : '없음 (설정 이름: KAKAO_REST_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
+  return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (설정 이름: DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (설정 이름: KAKAO_JS_KEY)'}`, h('br'), `블로그 후기와 길 찾기 키: ${config.hasReviewKey ? '들어 있음' : '없음 (설정 이름: KAKAO_REST_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
 }
 
 // 스크롤은 body 가 맡는다. 새 화면에서 아래에 내용이 더 있으면 한 번 스크롤할 때까지 알려 준다.

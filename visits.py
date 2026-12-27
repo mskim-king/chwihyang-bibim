@@ -1,0 +1,154 @@
+"""이용 통계를 저장하고 읽는다. 이름, 연락처, 접속 주소, 기기 번호, 이용자 위치는 받지 않는다.
+
+기본은 이 컴퓨터의 파일에 적는다. Streamlit Community Cloud 는 앱이 다시 켜지면 파일이 사라지므로,
+Secrets 에 SUPABASE_URL 과 SUPABASE_KEY 를 넣으면 외부 저장소에도 함께 적고 거기서 읽는다.
+"""
+import json
+import os
+import re
+import threading
+import urllib.error
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+import streamlit as st
+
+ROOT = Path(__file__).resolve().parent
+FILE = Path(os.environ.get("CACHE_DIR") or ROOT / ".cache") / "visits.jsonl"
+KST = timezone(timedelta(hours=9))
+REGIONS = dict(re.findall(r"^  (\w+): \{\n    name: '([^']+)'", (ROOT / "public" / "regions.js").read_text(encoding="utf-8"), re.M))
+CATS = {"eat": "먹기", "see": "구경하기", "act": "체험하기", "shop": "장보기", "rest": "쉬어 가기"}
+MODES = {"walk": "도보", "bus": "버스", "car": "자가용", "rental": "렌터카", "bike": "자전거"}
+USES = {"start": "여행 시작", "food": "맛집 찾기", "hotel": "알뜰 숙소", "thrift": "할인 정보", "ease": "휠체어·유모차 안내"}
+PER_VISIT, PER_DAY, MAX_BYTES = 300, 20000, 20_000_000
+
+
+def secret(name: str) -> str:
+    try:
+        return str(st.secrets.get(name, "")).strip()
+    except FileNotFoundError:
+        return ""
+
+
+def word(v, n=40) -> str:
+    return re.sub(r"[\x00-\x1f<>]", "", v).strip()[:n] if isinstance(v, str) else ""
+
+
+def coord(v, low, high):
+    return round(float(v), 4) if isinstance(v, (int, float)) and not isinstance(v, bool) and low < v < high else None
+
+
+def clean(raw) -> dict | None:
+    """정해 둔 항목만 남긴다. 모르는 값은 버린다."""
+    try:
+        x = json.loads(raw) if isinstance(raw, str) and len(raw) < 20000 else None
+    except ValueError:
+        return None
+    if not isinstance(x, dict) or x.get("region") not in REGIONS:
+        return None
+    kind, out = x.get("type"), {"type": x.get("type"), "region": x["region"]}
+    if kind == "use":
+        return {**out, "what": x["what"]} if x.get("what") in USES else None
+    trip = x.get("trip")
+    if not isinstance(trip, str) or not re.fullmatch(r"[a-z0-9]{4,12}", trip):
+        return None
+    out["trip"] = trip
+    if kind == "move":
+        a, b = word(x.get("from")), word(x.get("to"))
+        return {**out, "from": a, "to": b, "mode": x["mode"]} if a and b and x.get("mode") in MODES else None
+    if kind != "trip" or x.get("stay") not in (1, 2, 3) or not isinstance(x.get("days"), list):
+        return None
+    days = []
+    for d in x["days"][:3]:
+        if not isinstance(d, dict) or d.get("region") not in REGIONS or not isinstance(d.get("stops"), list):
+            return None
+        stops = [{"name": word(s.get("name")), "cat": s.get("cat"), "lat": coord(s.get("lat"), 34, 37), "lng": coord(s.get("lng"), 125, 129)} for s in d["stops"][:15] if isinstance(s, dict) and s.get("cat") in CATS]
+        days.append({"region": d["region"], "stops": [s for s in stops if s["name"]]})
+    date, budget = x.get("date"), x.get("budget")
+    return {**out, "near": x.get("near") if x.get("near") in REGIONS else None, "stay": x["stay"], "easy": x.get("easy") is True, "days": days,
+            "date": date if isinstance(date, str) and re.fullmatch(r"20\d\d-\d\d-\d\d", date) else None,
+            "budget": budget if isinstance(budget, int) and not isinstance(budget, bool) and 0 < budget <= 2_000_000 else None,
+            "like": [k for k in x.get("like", []) if k in CATS][:5] if isinstance(x.get("like"), list) else []}
+
+
+@st.cache_resource
+def shared() -> dict:
+    return {"lock": threading.Lock(), "day": "", "count": 0, "pool": ThreadPoolExecutor(max_workers=2), "failed": ""}
+
+
+def record(raw) -> bool:
+    row = clean(raw)
+    used = st.session_state.get("visit_logs", 0)
+    if not row or used >= PER_VISIT:
+        return False
+    st.session_state["visit_logs"] = used + 1
+    row["at"] = datetime.now(KST).isoformat(timespec="seconds")
+    box = shared()
+    with box["lock"]:
+        if box["day"] != row["at"][:10]:
+            box.update(day=row["at"][:10], count=0)
+        if box["count"] >= PER_DAY:
+            return False
+        box["count"] += 1
+        try:
+            FILE.parent.mkdir(parents=True, exist_ok=True)
+            if not FILE.exists() or FILE.stat().st_size < MAX_BYTES:
+                with FILE.open("a", encoding="utf-8") as f:
+                    f.write(json.dumps(row, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+    url, key = store()
+    if url:
+        box["pool"].submit(send, url, key, row)  # 이용자가 저장을 기다리지 않게 뒤에서 보낸다.
+    return True
+
+
+def store() -> tuple[str, str]:
+    url, key = secret("SUPABASE_URL").rstrip("/"), secret("SUPABASE_KEY")
+    return (url, key) if re.fullmatch(r"https?://[\w.:-]+", url) and key else ("", "")
+
+
+def ask_store(url: str, key: str, query: str, data=None):
+    headers = {"apikey": key, "Content-Type": "application/json", "Prefer": "return=minimal"}
+    if not key.startswith("sb_"):  # 예전 방식 키는 두 곳에 모두 넣어야 한다.
+        headers["Authorization"] = f"Bearer {key}"
+    request = urllib.request.Request(f"{url}/rest/v1/visits{query}", data=None if data is None else json.dumps(data, ensure_ascii=False).encode(), headers=headers, method="GET" if data is None else "POST")
+    with urllib.request.urlopen(request, timeout=10) as res:
+        text = res.read()
+    return json.loads(text) if text else None
+
+
+def send(url: str, key: str, row: dict) -> None:
+    try:
+        ask_store(url, key, "", {"data": row})
+        shared()["failed"] = ""
+    except (OSError, ValueError) as e:
+        shared()["failed"] = f"오류 {e.code}" if isinstance(e, urllib.error.HTTPError) else "연결 실패"
+
+
+def load() -> tuple[list[dict], str]:
+    """기록과, 어디에서 읽었는지를 돌려준다."""
+    url, key = store()
+    if url:
+        try:
+            rows = []
+            for page in range(30):
+                got = ask_store(url, key, f"?select=data&order=id.desc&limit=1000&offset={page * 1000}")
+                rows += [r["data"] for r in got if isinstance(r.get("data"), dict)]
+                if len(got) < 1000:
+                    break
+            return rows, "store"
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    rows = []
+    try:
+        for line in FILE.read_text(encoding="utf-8").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    return rows, "broken" if url else "file"

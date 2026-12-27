@@ -18,18 +18,19 @@ export function slotsFor(day, like) {
   return ['see', 'eat', third, fourth].map((cat, i) => ({ cat, time: i === 3 && cat === 'eat' ? '18:00' : HOURS[i] }));
 }
 
-export function candidates(spots, cat, { near, used = new Set(), featured = [] } = {}) {
+export function candidates(spots, cat, { near, used = new Set(), featured = [], easy = false } = {}) {
   const star = (s) => { const i = featured.findIndex((f) => s.name.replace(/\s/g, '').includes(f.replace(/\s/g, ''))); return i < 0 ? 99 : i; };
   return spots.filter((s) => s.cat === cat && !used.has(s.id)).map((s) => {
     const far = near && s.lat ? distanceKm(near, s) : 5;
     const hot = s.rank ? (101 - Math.min(100, s.rank)) / 100 : 0; // 많이 찾는 곳일수록 먼저
     const bonus = near ? (star(s) < 99 ? 1.5 : 0) + hot * 1.5 : (99 - star(s)) * 10 + hot * 300;
-    return { s, score: far - bonus - (s.image ? 0.4 : 0) };
+    const soft = easy && s.easy ? (near ? 4 : 600) : 0; // 휠체어로 다니면 편의시설 정보가 있는 곳을 먼저
+    return { s, score: far - bonus - soft - (s.image ? 0.4 : 0) };
   }).sort((a, b) => a.score - b.score || a.s.name.localeCompare(b.s.name, 'ko')).map((x) => x.s);
 }
 
 // must: 미리 고른 곳. later: 이 지역에서 앞으로 남은 날의 빈자리 수. 남은 자리 안에 고른 곳이 모두 들어가게 한다.
-export function buildDay(spots, region, day, like, used = new Set(), must = [], later = 0) {
+export function buildDay(spots, region, day, like, used = new Set(), must = [], later = 0, easy = false) {
   const stops = [];
   let near = null, open = slotsFor(day, like).length;
   const wish = (list) => list.slice().sort((a, b) => (near && a.lat && b.lat ? distanceKm(near, a) - distanceKm(near, b) : 0))[0];
@@ -39,7 +40,7 @@ export function buildDay(spots, region, day, like, used = new Set(), must = [], 
     const mine = wish(must.filter((m) => m.cat === slot.cat)) || (must.length >= open + later ? wish(must) : null);
     open--;
     if (mine) must.splice(must.indexOf(mine), 1);
-    const pick = mine || [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => candidates(spots, cat, { near, used, featured: region.featured })[0]).find(Boolean);
+    const pick = mine || [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => candidates(spots, cat, { near, used, featured: region.featured, easy })[0]).find(Boolean);
     if (!pick) continue;
     used.add(pick.id);
     if (pick.lat) near = pick;
@@ -48,6 +49,26 @@ export function buildDay(spots, region, day, like, used = new Set(), must = [], 
   // 자리보다 많이 골랐으면 마지막 날 뒤에 이어 붙인다.
   if (!later) for (const m of must.splice(0)) stops.push({ cat: m.cat, time: `${String(Math.min(22, Number((stops.at(-1)?.time || '08:00').slice(0, 2)) + 2)).padStart(2, '0')}:00`, spot: m });
   return stops;
+}
+
+// 걸어가는 길에 들를 만한 구경거리. 조금만 돌아가면 되는 곳을 골라 가는 순서대로 준다.
+const LOOK = { see: 0, shop: 0.12, act: 0.15, rest: 0.4 };
+export function sightsOnWay(from, to, spots, { skip = new Set(), max = 3, easy = false } = {}) {
+  const d = distanceKm(from, to);
+  if (d < 0.12 || d > 2.5) return [];
+  const room = Math.max(0.3, d * 0.4), picked = [], k = Math.cos((from.lat * Math.PI) / 180);
+  const along = (p) => ((p.lng - from.lng) * (to.lng - from.lng) * k * k + (p.lat - from.lat) * (to.lat - from.lat)) / (((to.lng - from.lng) * k) ** 2 + (to.lat - from.lat) ** 2);
+  const list = spots.filter((p) => p.lat && p.cat in LOOK && !skip.has(p.id)).map((p) => ({ p, a: distanceKm(from, p), b: distanceKm(p, to), t: along(p) }))
+    .map((x) => ({ ...x, more: x.a + x.b - d })).filter((x) => x.more <= room && x.a > 0.05 && x.b > 0.05 && x.t > -0.1 && x.t < 1.1)
+    .map((x) => ({ ...x, score: x.more + LOOK[x.p.cat] - (x.p.rank ? 0.3 : 0) - (x.p.image ? 0.08 : 0) - (easy && x.p.easy ? 0.3 : 0) })).sort((x, y) => x.score - y.score);
+  const total = (l) => [from, ...l.map((x) => x.p), to].reduce((sum, p, i, all) => sum + (i ? distanceKm(all[i - 1], p) : 0), 0);
+  for (const x of list) {
+    if (picked.length >= max) break;
+    if (picked.some((y) => distanceKm(x.p, y.p) < 0.05)) continue;
+    const next = [...picked, x].sort((m, n) => m.t - n.t);
+    if (total(next) - d <= room * 1.5) picked.splice(0, picked.length, ...next);
+  }
+  return picked.map((x) => x.p);
 }
 
 // 예산을 취향 순서에 따라 나눈다. 실제 가격이 아니라 쓸 수 있는 돈의 배분이다.

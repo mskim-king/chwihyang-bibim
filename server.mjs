@@ -8,6 +8,8 @@ import { popularOf, withRanks } from './lib/popular.mjs';
 import { festivalsOf } from './lib/festival.mjs';
 import { tasteOf } from './lib/taste.mjs';
 import { staysOf } from './lib/stay.mjs';
+import { routeOf } from './lib/route.mjs';
+import { easyIds, easyDetail } from './lib/easy.mjs';
 import { reviewsOf, restKey } from './lib/review.mjs';
 import { benefitsFor } from './lib/benefit.mjs';
 import { directBuses, nearby } from './lib/transport.mjs';
@@ -63,13 +65,24 @@ const api = {
     out.merged = [];
     out.spots = dedupe(out.spots, r, out.merged);
     const p = await popularOf(r);
-    return { ...out, spots: withRanks(out.spots, p, r), popular: p.ready ? p.month : null };
+    const easy = await easyIds(r), ids = new Set(easy.ids);
+    // 같은 곳으로 합친 장소는 지운 쪽 번호로 등록되어 있을 수도 있다.
+    return { ...out, spots: withRanks(out.spots, p, r).map((x) => (ids.has(x.id) ? { ...x, easy: true } : x)), popular: p.ready ? p.month : null, easyReady: easy.ready };
   },
   'POST /api/taste': async (q, req) => {
     const r = region(q), body = await readBody(req);
     if (!Array.isArray(body?.places)) throw new BadInput('장소 목록이 없습니다');
     return tasteOf(r, body.places.slice(0, 12).map((p) => ({ id: text(p?.id, 60), name: text(p?.name, 60).trim(), cat: text(p?.cat, 10) })).filter((p) => p.name.length >= 2));
   },
+  // via 는 '위도,경도'를 _ 로 이어 다섯 곳까지 보낸다.
+  'GET /api/route': async (q) => {
+    const mode = q.get('mode'), via = (q.get('via') || '').split('_').filter(Boolean);
+    if (!['car', 'walk', 'easy'].includes(mode) || via.length > 5) throw new BadInput('이동 방법이 올바르지 않습니다');
+    return routeOf(point(q.get('from')), point(q.get('to')), mode, via.map(point));
+  },
+  'GET /api/easy': async (q) => { const r = region(q), id = q.get('id') || ''; if (!/^\d{1,12}$/.test(id)) throw new BadInput('장소 번호가 올바르지 않습니다'); return easyDetail(r, id); },
+  // 이용 통계는 Streamlit 에서 파이썬이 받아 저장한다. 이 서버만 켰을 때는 저장하지 않는다.
+  'POST /api/log': async () => ({ saved: false }),
   'GET /api/stays': async (q) => { const r = region(q); return serviceKey() ? staysOf(r) : { ready: false, items: [] }; },
   'GET /api/festivals': async (q) => {
     const r = region(q), from = q.get('from') || '', days = Number(q.get('days'));
@@ -87,7 +100,7 @@ const api = {
   'GET /api/check': async () => {
     // 새로고침을 여러 번 눌러도 호출 한도를 쓰지 않게 30초 동안 같은 결과를 준다.
     if (!lastCheck || Date.now() - lastCheck.at > 30000) lastCheck = { at: Date.now(), run: runChecks() };
-    return { at: lastCheck.at, items: await lastCheck.run, kakao: usageOf('kakaoMap'), search: usageOf('kakaoSearch'), blog: usageOf('kakaoBlog') };
+    return { at: lastCheck.at, items: await lastCheck.run, kakao: usageOf('kakaoMap'), search: usageOf('kakaoSearch'), blog: usageOf('kakaoBlog'), car: usageOf('kakaoCar'), walk: usageOf('kakaoWalk') };
   },
 };
 

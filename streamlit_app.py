@@ -21,6 +21,9 @@ import nodejs_wheel
 import streamlit as st
 import streamlit.components.v1 as components
 
+import admin
+import visits
+
 ROOT = Path(__file__).resolve().parent
 NODE = Path(nodejs_wheel.__file__).parent / ("node.exe" if os.name == "nt" else "bin/node")
 KEYS = ("DATA_GO_KR_KEY", "KAKAO_JS_KEY", "KAKAO_REST_KEY", "KAKAO_DAILY_LIMIT", "KAKAO_MONTHLY_LIMIT")
@@ -28,6 +31,9 @@ LIVE = ("onnuri", "local", "parking", "rental")
 PATH = re.compile(r"/api/[a-z-]{1,30}(\?[\w=&.,%-]{0,200})?")
 
 st.set_page_config(page_title="취향비빔", page_icon="🥣", layout="wide")
+if "admin" in st.query_params:  # 주소 뒤에 ?admin=1 을 붙이면 관리자 화면
+    admin.show()
+    st.stop()
 st.markdown(
     """<style>
     header[data-testid="stHeader"], footer { display: none; }
@@ -137,8 +143,12 @@ wanted = {r["id"]: r for r in sent[:20] if isinstance(r, dict) and isinstance(r.
 done = {k: v for k, v in st.session_state.get("answers", {}).items() if k in wanted}
 todo = [r for k, r in wanted.items() if k not in done]
 if todo:
-    with ThreadPoolExecutor(max_workers=6) as pool:
-        for request, answer in zip(todo, pool.map(lambda r: ask(base, r), todo)):
-            done[request["id"]] = answer
+    logs, asks = [r for r in todo if r.get("path") == "/api/log"], [r for r in todo if r.get("path") != "/api/log"]
+    for request in logs:
+        done[request["id"]] = {"ok": True, "body": {"saved": visits.record(request.get("body"))}}
+    if asks:
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            for request, answer in zip(asks, pool.map(lambda r: ask(base, r), asks)):
+                done[request["id"]] = answer
 st.session_state["answers"] = done
 bibim(answers=done, key="bibim", default=[])

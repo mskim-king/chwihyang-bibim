@@ -151,3 +151,11 @@ body::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { background: #6E
 .stars button { width: 44px; height: 44px; padding: 0; border: 0; background: none; font-size: 28px; line-height: 1; color: #B07800; }
 .money { display: flex; align-items: center; gap: 8px; } .money input { width: 96px; text-align: right; }
 .mode .small { white-space: normal; padding: 0 6px; }
+
+/* 길 안내와 무장애 */
+.tag.easy { background: #E9E1F6; color: #54348A; }
+.steps summary { min-height: 44px; padding: 10px 0; font-weight: 700; cursor: pointer; }
+.steps ol { margin: 0; padding-left: 26px; display: flex; flex-direction: column; gap: 8px; font-size: 15px; }
+.steps small { color: var(--soft); }
+.list .note.warn { margin-bottom: 10px; }
+.list .small { white-space: normal; }

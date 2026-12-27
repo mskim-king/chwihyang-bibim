@@ -15,7 +15,7 @@ function tour(q) {
 }
 const market = Array.from({ length: 3 }, (_, i) => ({ 가맹점명: `상점${i}`, '소속 시장명(또는 상점가)': '전주남부시장', 소재지: `전북특별자치도 전주시 완산구 풍남문2길 ${i}`, '지류형 가맹 여부': 'Y', '디지털형 가맹 여부': 'N' }));
 const route = [['S1', 1], ['S9', 2], ['S2', 3]];
-export const seen = [], REST = 'rest-secret';
+export const asked = [], seen = [], REST = 'rest-secret';
 const blog = (q) => ({ meta: { total_count: 1234 }, documents: q === '없는집' ? [] : [{ title: `<b>${q}</b> 다녀왔어요`, contents: '국물이 &quot;진해요&quot; <b>추천</b>', url: 'https://blog.test/1', blogname: '맛집일기', thumbnail: 'http://img.test/a.jpg', datetime: '2026-11-02T10:00:00.000+09:00' }, { title: '다른 가게', contents: '상관없는 글', url: 'https://blog.test/2', blogname: 'x', thumbnail: '', datetime: '' }, { title: q, contents: '', url: 'javascript:alert(1)', blogname: 'y', thumbnail: '', datetime: '' }] });
 export const mock = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://m'), q = u.searchParams, p = u.pathname; seen.push(p);
@@ -23,7 +23,21 @@ export const mock = http.createServer((req, res) => {
   if (p === '/oas/docs' && q.get('namespace') === '15175138/v1') return json({ paths: { '/15175138/v1/uddi:fest': { get: { summary: '전북특별자치도_문화축제정보_20171231' } } } });
   if (p === '/oas/docs') return json({ paths: { '/3060079/v1/uddi:old': { get: { summary: '가맹점 현황_20250731' } }, '/3060079/v1/uddi:new': { get: { summary: '가맹점 현황_20261031' } } } });
   if (p === '/v2/search/blog') return req.headers.authorization === `KakaoAK ${REST}` ? json(blog(q.get('query'))) : json({ message: 'bad' }, 401);
+  if (p === '/v1/directions' || p === '/v2/routing/walk') {
+    if (req.headers.authorization !== `KakaoAK ${REST}`) return json({ code: -401, msg: 'bad key' }, 401);
+    asked.push(Object.fromEntries(q));
+    if (p === '/v1/directions') {
+      const [[x1, y1], [x2, y2]] = [q.get('origin'), q.get('destination')].map((v) => v.split(',').map(Number));
+      if (x1 === x2) return json({ routes: [{ result_code: 104, result_msg: '출발지와 도착지가 5 m 이내' }] });
+      return json({ routes: [{ result_code: 0, result_msg: '길찾기 성공', summary: { distance: 5400, duration: 840, fare: { taxi: 7900, toll: 1200 } }, sections: [{ roads: [{ vertexes: [x1, y1, x1, y2] }, { vertexes: [x1, y2, x2, y2] }], guides: [{ name: '', guidance: '출발지', distance: 0 }, { name: '시험사거리', guidance: '우회전', distance: 320 }] }] }] });
+    }
+    const n = (k) => Number(q.get(k)), all = [[n('start_x'), n('start_y')], ...(q.get('via_x') ? q.get('via_x').split(',').map((x, i) => [Number(x), Number(q.get('via_y').split(',')[i])]) : []), [n('end_x'), n('end_y')]];
+    return json({ status: 'OK', route: { properties: { distance: 900, duration: 780 }, legs: all.slice(1).map((b, i) => ({ properties: { distance: 450, duration: 390 }, steps: [{ properties: { distance: 450, guidance: '<b>직진</b>' }, path: { points: [all[i], [all[i][0], b[1]], b] } }] })) } });
+  }
   if (q.get('serviceKey') !== KEY) { res.writeHead(200); return res.end('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'); }
+  if (p.includes('/KorWithService2/') && process.env.MOCK_NO_EASY) { res.writeHead(403); return res.end('Forbidden'); }
+  if (p.endsWith('/KorWithService2/areaBasedList2')) return json(wrap(q.get('lDongSignguCd') === '111' ? [{ contentid: '111121' }, { contentid: '111123' }] : []));
+  if (p.endsWith('/detailWithTour2')) return json(wrap([{ contentid: q.get('contentId'), wheelchair: '대여가능(2대)<br>안내소_무장애 편의시설', restroom: '장애인 화장실 있음', elevator: '없음', parking: '' }]));
   if (p.endsWith('/areaBasedList2')) return json(tour(q));
   if (p.endsWith('/searchStay2')) return json(wrap(q.get('lDongSignguCd') === '111' ? [{ contentid: '700', contenttypeid: '32', title: '한옥스테이 온', addr1: '전북특별자치도 전주시 완산구 은행로 1', mapx: '127.152', mapy: '35.816', tel: '063-7' }, { contentid: '701', contenttypeid: '32', title: '밥집 1호', addr1: '전북특별자치도 전주시 완산구 시험로 1', mapx: '127.151', mapy: '35.815', tel: '' }] : []));
   if (p.endsWith('/detailInfo2')) return json(wrap([{ roomtitle: '온돌', roomoffseasonminfee1: '70000', roomoffseasonminfee2: '90000' }, { roomtitle: '작은방', roomoffseasonminfee1: '50,000', roomoffseasonminfee2: '0' }]));

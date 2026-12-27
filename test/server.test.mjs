@@ -61,7 +61,7 @@ test('주차장과 렌터카는 가까운 순서로 나온다', async () => {
 });
 test('점검 화면: 신청하지 않은 API만 실패로 나온다', async () => {
   const { body } = await json('/api/check');
-  assert.deepEqual(body.items.filter((x) => !x.ok).map((x) => x.name), ['버스도착정보']);
+  assert.deepEqual(body.items.filter((x) => !x.ok).map((x) => x.name), ['자동차 길 찾기 (카카오모빌리티)', '걷는 길 찾기 (카카오맵)', '버스도착정보']);
 });
 test('잘못된 요청을 막고 인증키를 내보내지 않는다', async () => {
   for (const p of ['/api/spots?region=seoul', '/api/spots?region=__proto__', '/api/bus?from=a&to=b', '/api/parking?at=1,2']) assert.equal((await get(p)).code, 400, p);

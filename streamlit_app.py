@@ -15,7 +15,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor
+from concurrent.futures import wait as wait_for
 from pathlib import Path
 
 import nodejs_wheel
@@ -136,7 +137,7 @@ def ask(base: str, request: dict) -> dict:
 # 화면 파일이 바뀌면 주소도 바뀌게 해서, 휴대폰이 저장해 둔 예전 파일을 쓰지 않게 한다.
 version = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((ROOT / "public").glob("*")) if f.is_file())).hexdigest()[:10]
 bibim = components.declare_component(f"bibim_{version}", path=str(ROOT / "public"))
-if "answers" in st.session_state:
+if "jobs" in st.session_state:
     base = start_server(settings_mark())
 else:  # 처음 들어왔을 때만, 서버가 켜지는 동안 고명 색이 바뀌는 비빔밥을 보여 준다.
     page = (ROOT / "public" / "index.html").read_text(encoding="utf-8")
@@ -152,20 +153,37 @@ else:  # 처음 들어왔을 때만, 서버가 켜지는 동안 고명 색이 �
     base = start_server(settings_mark())
     wait.empty()
 
-# 화면은 아직 답을 받지 못한 요청을 모두 보낸다. 이미 구한 답은 다시 묻지 않는다.
+
+@st.cache_resource
+def workers() -> ThreadPoolExecutor:
+    return ThreadPoolExecutor(max_workers=24)
+
+
+# 화면은 아직 답을 받지 못한 요청을 모두 보낸다. 같은 번호는 한 번만 묻는다.
+# 느린 요청(버스 찾기 등)이 다른 요청을 막지 않게 따로 맡겨 두고, 하나라도 끝나면 먼저 전한 뒤 다시 돌아와 나머지를 기다린다.
 sent = st.session_state.get("bibim") or []
 wanted = {r["id"]: r for r in sent[:20] if isinstance(r, dict) and isinstance(r.get("id"), str)} if isinstance(sent, list) else {}
-done = {k: v for k, v in st.session_state.get("answers", {}).items() if k in wanted}
-todo = [r for k, r in wanted.items() if k not in done]
-if todo:
-    logs, asks = [r for r in todo if r.get("path") == "/api/log"], [r for r in todo if r.get("path") != "/api/log"]
-    for request in logs:
-        done[request["id"]] = {"ok": True, "body": {"saved": visits.record(request.get("body"))}}
-    if asks:
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            for request, answer in zip(asks, pool.map(lambda r: ask(base, r), asks)):
-                done[request["id"]] = answer
-st.session_state["answers"] = done
+jobs = {k: v for k, v in st.session_state.get("jobs", {}).items() if k in wanted}
+for key, request in wanted.items():
+    if key not in jobs:
+        jobs[key] = Future()
+        if request.get("path") == "/api/log":
+            jobs[key].set_result({"ok": True, "body": {"saved": visits.record(request.get("body"))}})
+        else:
+            jobs[key] = workers().submit(ask, base, request)
+st.session_state["jobs"] = jobs
+told = st.session_state.get("told", set()) & set(jobs)
+while True:
+    ready = {k for k, f in jobs.items() if f.done()}
+    if ready - told or len(ready) == len(jobs):
+        break
+    wait_for([f for f in jobs.values() if not f.done()], timeout=0.2, return_when=FIRST_COMPLETED)
+    st.session_state["beat"] = time.time()  # 이때 화면에서 새 요청이 왔으면 처음부터 다시 돌아 바로 받아 준다.
+done = {k: jobs[k].result() for k in ready}
+st.session_state["told"] = ready
 # 친구가 보낸 코스 주소(?plan=...)는 글자만 확인해 화면에 넘긴다. 내용은 화면에서 다시 검사한다.
 shared = st.query_params.get("plan", "")
 bibim(answers=done, shared=shared if re.fullmatch(r"[A-Za-z0-9_-]{10,6000}", shared) else "", key="bibim", default=[])
+if len(ready) < len(jobs):
+    time.sleep(0.12)  # 바로 다시 돌면 아직 보내지 않은 답이 지워진다. 화면에 닿을 틈을 준다.
+    st.rerun()

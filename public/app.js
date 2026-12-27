@@ -250,7 +250,7 @@ function placeInfo(p, region = regionOfDay(st.day)) {
     }).catch((e) => reviews.replaceChildren(h('h3', {}, '블로그 후기'), h('p', { class: 'soft' }, e.message)));
   }
   return [photos,
-    hot.rank && h('div', { class: 'note yolk' }, h('strong', {}, `${hot.gu || REGIONS[region].city}에서 ${hot.rank}번째로 많이 찾는 곳`), h('span', {}, `티맵 이동 자료로 매긴 인기 순위${month ? ` (${month.replace('-', '년 ')}월)` : ''}, 한국관광공사`)),
+    hot.rank && h('div', { class: 'note yolk' }, h('strong', {}, `${hot.gu || REGIONS[region].city} 중심 관광지 ${hot.rank}위`), h('span', {}, `티맵 이동 자료에서 다른 관광지와 함께 많이 찾은 순위예요${month ? ` (${month.replace('-', '년 ')}월)` : ''}, 한국관광공사`)),
     p.kind && h('p', { class: 'soft' }, p.kind), p.addr && h('p', {}, p.addr), p.tel && h('p', {}, /^[\d-]{7,}$/.test(p.tel) ? h('a', { href: `tel:${p.tel}` }, p.tel) : p.tel), more,
     h('div', { class: 'two' }, h('div', { class: 'note' }, h('span', {}, '온누리상품권'), h('strong', {}, on)), h('div', { class: 'note' }, h('span', {}, '지역화폐'), h('strong', {}, lo))),
     h('p', { class: 'soft' }, '가맹점은 바뀔 수 있으니 결제 전에 가게에 확인해 주세요.'), reviews];
@@ -324,7 +324,7 @@ function browseView() {
     a.kakao.length > 0 && [h('h2', {}, '카카오맵에서 찾은 곳'), h('ol', { class: 'stops' }, a.kakao.map(row))],
     a.note && h('p', { class: 'note warn' }, a.note),
     word && a.mode === 'add' && h('button', { class: 'found', onclick: () => addToDay({ id: `my-${Date.now()}`, cat: a.cat === 'all' ? 'see' : a.cat, name: a.q, addr: '', lat: null, lng: null, tel: '', image: '', custom: true }) }, `"${a.q}" 그대로 추가`, h('small', {}, '찾는 곳이 없을 때만 쓰세요. 위치는 나중에 지도에서 찾을 수 있어요')),
-    h('p', { class: 'src' }, `장소: 한국관광공사 국문 관광정보${got.popular ? `. 인기 순위: 한국관광공사가 티맵 이동 자료로 매긴 순위 (${got.popular.replace('-', '년 ')}월)` : ''}`),
+    h('p', { class: 'src' }, `장소: 한국관광공사 국문 관광정보${got.popular ? `. 인기 순위: 티맵 이동 자료에서 다른 관광지와 함께 많이 찾은 순위, 한국관광공사 (${got.popular.replace('-', '년 ')}월)` : ''}`),
     a.mode === 'want' && mine.length > 0 && h('div', { class: 'dock' }, h('button', { class: 'go', onclick: () => goStep('days') }, `${mine.length}곳 골랐어요. 여행 기간 정하기`)))];
 }
 

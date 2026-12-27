@@ -26,7 +26,7 @@ import visits
 
 ROOT = Path(__file__).resolve().parent
 NODE = Path(nodejs_wheel.__file__).parent / ("node.exe" if os.name == "nt" else "bin/node")
-KEYS = ("DATA_GO_KR_KEY", "KAKAO_JS_KEY", "KAKAO_REST_KEY", "KAKAO_DAILY_LIMIT", "KAKAO_MONTHLY_LIMIT")
+KEYS = ("DATA_GO_KR_KEY", "KAKAO_JS_KEY", "KAKAO_REST_KEY", "KAKAO_DAILY_LIMIT", "KAKAO_MONTHLY_LIMIT", "GEMINI_API_KEY", "AI_KEY", "AI_URL", "AI_MODEL", "AI_DAILY_LIMIT")
 LIVE = ("onnuri", "local", "parking", "rental")
 PATH = re.compile(r"/api/[a-z-]{1,30}(\?[\w=&.,%-]{0,200})?")
 
@@ -84,7 +84,7 @@ def settings_mark() -> str:
     """Secrets 나 서버 코드가 바뀌었는지 알아보는 표시. 바뀌면 서버를 다시 켠다."""
     env = node_env()
     mark = hashlib.sha256(json.dumps([env.get(k) for k in KEYS]).encode())
-    for file in [ROOT / "server.mjs", ROOT / "public" / "regions.js", ROOT / "public" / "plan.js", ROOT / "public" / "same.js", *sorted((ROOT / "lib").glob("*.mjs")), *sorted((ROOT / "scripts").glob("*.mjs"))]:
+    for file in [ROOT / "server.mjs", ROOT / "public" / "regions.js", ROOT / "public" / "plan.js", ROOT / "public" / "same.js", ROOT / "public" / "hours.js", *sorted((ROOT / "lib").glob("*.mjs")), *sorted((ROOT / "scripts").glob("*.mjs"))]:
         mark.update(file.read_bytes())
     return mark.hexdigest()
 
@@ -151,4 +151,6 @@ if todo:
             for request, answer in zip(asks, pool.map(lambda r: ask(base, r), asks)):
                 done[request["id"]] = answer
 st.session_state["answers"] = done
-bibim(answers=done, key="bibim", default=[])
+# 친구가 보낸 코스 주소(?plan=...)는 글자만 확인해 화면에 넘긴다. 내용은 화면에서 다시 검사한다.
+shared = st.query_params.get("plan", "")
+bibim(answers=done, shared=shared if re.fullmatch(r"[A-Za-z0-9_-]{10,6000}", shared) else "", key="bibim", default=[])

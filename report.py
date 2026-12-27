@@ -9,6 +9,7 @@ from statistics import mean, median
 
 import xlsxwriter
 
+import policy
 from visits import CATS, MODES, REGIONS, USES
 
 INK, RED, BLUE, YOLK, MINT, LINE, SOFT = "#1D2A44", "#D9381E", "#2468C8", "#FFF0C6", "#EAF4F0", "#C5D2CC", "#4A5670"
@@ -79,6 +80,7 @@ def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tu
     flow = sheet("관광 동선", [7, 26, 26, 10, 10, 3, 7, 30, 10], "관광 동선", wide=True)
     ways = sheet("이동과 기능", [24, 12, 12, 4, 24, 12, 12], "이동 방법과 쓴 기능")
     course = sheet("코스 목록", [7, 17, 10, 10, 13, 10, 13, 20, 12, 36, 36, 36], "관광 코스 목록", wide=True)
+    plan = sheet("정책 참고", [22, 48, 48], "정책에 참고할 점", wide=True)
     guide = sheet("읽는 법", [22, 74], "이 보고서를 읽는 법")
 
     # ---- 코스 목록: 다른 시트의 수식이 세는 원본 ----
@@ -189,6 +191,15 @@ def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tu
     first.set_row(bottom, 34)
     first.merge_range(bottom, 0, bottom, 7, "이용자가 앱에서 만든 코스와 길 찾기 기록입니다. 실제로 다녀간 위치를 추적한 자료가 아닙니다.", note)
     first.print_area(0, 0, bottom, 7); first.fit_to_pages(1, 1); first.activate()
+
+    # ---- 정책 참고 ----
+    tips = policy.ideas(trips, moves, uses, pairs)
+    end = grid(plan, TOP, 0, [("주제", "wrap"), ("근거", "wrap"), ("검토할 일", "wrap")], [list(x) for x in tips])
+    for r, x in enumerate(tips, TOP + 1):
+        plan.set_row(r, 16 * max(2, -(-wide_of(x[1]) // 48), -(-wide_of(x[2]) // 48)) + 8)
+    if not tips:
+        plan.set_row(end, 24); plan.merge_range(end, 0, end, 2, f"코스 기록이 {policy.ENOUGH}개가 되면 나옵니다. 지금은 {n}개입니다.", note); end += 1
+    plan.set_row(end, 34); plan.merge_range(end, 0, end, 2, policy.NOTE, note)
 
     # ---- 읽는 법 ----
     grid(guide, TOP, 0, [("항목", "text"), ("뜻", "wrap")], [[a, b] for a, b in [

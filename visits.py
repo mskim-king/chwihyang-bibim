@@ -21,7 +21,7 @@ KST = timezone(timedelta(hours=9))
 REGIONS = dict(re.findall(r"^  (\w+): \{\n    name: '([^']+)'", (ROOT / "public" / "regions.js").read_text(encoding="utf-8"), re.M))
 CATS = {"eat": "먹기", "see": "구경하기", "act": "체험하기", "shop": "장보기", "rest": "쉬어 가기"}
 MODES = {"walk": "도보", "bus": "버스", "car": "자가용", "rental": "렌터카", "bike": "자전거"}
-USES = {"start": "여행 시작", "food": "맛집 찾기", "hotel": "알뜰 숙소", "thrift": "할인 정보", "ease": "휠체어·유모차 안내"}
+USES = {"start": "여행 시작", "food": "맛집 찾기", "hotel": "알뜰 숙소", "thrift": "할인 정보", "ease": "휠체어·유모차 안내", "ai": "AI에게 부탁", "group": "일행 취향 맞추기", "share": "코스 보내기", "english": "영어로 보기"}
 PER_VISIT, PER_DAY, MAX_BYTES = 300, 20000, 20_000_000
 
 

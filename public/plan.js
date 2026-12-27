@@ -18,6 +18,9 @@ export function slotsFor(day, like) {
   return ['see', 'eat', third, fourth].map((cat, i) => ({ cat, time: i === 3 && cat === 'eat' ? '18:00' : HOURS[i] }));
 }
 
+// 어디에나 있는 큰 가게. 지역 가게를 먼저 보여 주려고 뒤로 보낸다. 직접 찾거나 고르는 것은 막지 않는다.
+const CHAIN = /카카오프렌즈|롯데|하이마트|이마트|홈플러스|세이브존|모다아울렛|코스트코|다이소|올리브영|에잇세컨즈|유니클로|뉴코아|백화점|스타벅스|투썸|이디야|메가커피|컴포즈|빽다방|할리스|파리바게뜨|뚜레쥬르|맥도날드|버거킹|롯데리아|맘스터치|본죽/;
+export const isChain = (s) => ['shop', 'rest', 'eat'].includes(s.cat) && CHAIN.test(s.name);
 export function candidates(spots, cat, { near, used = new Set(), featured = [], easy = false } = {}) {
   const star = (s) => { const i = featured.findIndex((f) => s.name.replace(/\s/g, '').includes(f.replace(/\s/g, ''))); return i < 0 ? 99 : i; };
   return spots.filter((s) => s.cat === cat && !used.has(s.id)).map((s) => {
@@ -25,31 +28,90 @@ export function candidates(spots, cat, { near, used = new Set(), featured = [], 
     const hot = s.rank ? (101 - Math.min(100, s.rank)) / 100 : 0; // 많이 찾는 곳일수록 먼저
     const bonus = near ? (star(s) < 99 ? 1.5 : 0) + hot * 1.5 : (99 - star(s)) * 10 + hot * 300;
     const soft = easy && s.easy ? (near ? 4 : 600) : 0; // 휠체어로 다니면 편의시설 정보가 있는 곳을 먼저
-    return { s, score: far - bonus - soft - (s.image ? 0.4 : 0) };
+    const local = isChain(s) ? 1000 : s.cat === 'shop' && /시장|장터/.test(s.name) ? (near ? -1.5 : -100) : 0;
+    return { s, score: far - bonus - soft + local - (s.image ? 0.4 : 0) };
   }).sort((a, b) => a.score - b.score || a.s.name.localeCompare(b.s.name, 'ko')).map((x) => x.s);
 }
 
 // must: 미리 고른 곳. later: 이 지역에서 앞으로 남은 날의 빈자리 수. 남은 자리 안에 고른 곳이 모두 들어가게 한다.
-export function buildDay(spots, region, day, like, used = new Set(), must = [], later = 0, easy = false) {
+// opt.slots: 일행의 취향을 맞출 때처럼 하루에 넣을 종류를 직접 정할 때 쓴다.
+export function buildDay(spots, region, day, like, used = new Set(), must = [], later = 0, opt = {}) {
+  const o = typeof opt === 'object' && opt ? opt : { easy: opt };
+  // 유명한 첫 장소부터 차례로 시작해 보고, 많이 돌아가지 않는 코스를 고른다.
+  let best = null;
+  for (let start = 0; start < 6; start++) {
+    const u = new Set(used), m = must.slice(), stops = lay(spots, region, day, like, u, m, later, o, start);
+    const far = stops.slice(1).reduce((sum, x, i) => sum + (x.spot.lat && stops[i].spot.lat ? Math.max(0, distanceKm(stops[i].spot, x.spot) - 2) : 0), 0);
+    if (!best || far + start * 1.5 < best.cost) best = { cost: far + start * 1.5, stops, u, m };
+    if (best.cost <= (start + 1) * 1.5) break;
+  }
+  best.u.forEach((id) => used.add(id)); must.splice(0, must.length, ...best.m);
+  return retime(best.stops);
+}
+function lay(spots, region, day, like, used, must, later, { easy = false, slots = slotsFor(day, like) }, start) {
   const stops = [];
-  let near = null, open = slotsFor(day, like).length;
+  let near = null, open = slots.length;
   const wish = (list) => list.slice().sort((a, b) => (near && a.lat && b.lat ? distanceKm(near, a) - distanceKm(near, b) : 0))[0];
   must.forEach((m) => used.add(m.id));
-  for (const slot of slotsFor(day, like)) {
+  for (const slot of slots) {
     // 작은 시군은 어떤 종류의 장소가 없을 수 있다. 그때는 다른 종류로 빈 시간을 채운다.
     const mine = wish(must.filter((m) => m.cat === slot.cat)) || (must.length >= open + later ? wish(must) : null);
     open--;
     if (mine) must.splice(must.indexOf(mine), 1);
-    const pick = mine || [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => candidates(spots, cat, { near, used, featured: region.featured, easy })[0]).find(Boolean);
+    const pick = mine || [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => { const l = candidates(spots, cat, { near, used, featured: region.featured, easy }); return (!near && l[start]) || l[0]; }).find(Boolean);
     if (!pick) continue;
     used.add(pick.id);
     if (pick.lat) near = pick;
     stops.push({ ...slot, cat: pick.cat, spot: pick });
   }
   // 자리보다 많이 골랐으면 마지막 날 뒤에 이어 붙인다.
-  if (!later) for (const m of must.splice(0)) stops.push({ cat: m.cat, time: `${String(Math.min(22, Number((stops.at(-1)?.time || '08:00').slice(0, 2)) + 2)).padStart(2, '0')}:00`, spot: m });
+  if (!later) for (const m of must.splice(0)) stops.push({ cat: m.cat, time: '', spot: m });
   return stops;
 }
+
+// 두 장소 사이에 걸리는 시간 어림. 가까우면 걷고, 멀면 차로 간다.
+export function hop(a, b) {
+  if (!a?.lat || !b?.lat) return null;
+  const how = distanceKm(a, b) < 0.9 ? 'walk' : 'car', e = estimate(a, b, how);
+  return { how, km: e.km, min: e.min };
+}
+// 머무는 시간과 이동 시간을 넣어 시간표를 다시 짠다. 점심은 11시 반, 저녁은 17시 반보다 이르지 않게 한다.
+const STAYS = { see: 80, act: 80, eat: 60, shop: 50, rest: 50 };
+export function retime(stops) {
+  const meals = stops.filter((x) => x.cat === 'eat' && !x.spot.desk).length;
+  let now = 600, eaten = 0, before = null;
+  if (stops[0]?.spot.desk) now = 540;
+  for (const x of stops) {
+    if (before) now += hop(before.spot, x.spot)?.min ?? 20;
+    if (x.cat === 'eat' && !x.spot.desk) { eaten++; now = Math.max(now, eaten === 1 && (meals > 1 || now < 900) ? 690 : eaten === meals && meals > 1 ? 1050 : 0); }
+    now = Math.ceil(now / 10) * 10;
+    const at = Math.min(now, 1380);
+    x.time = `${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}`;
+    now += x.spot.desk ? 20 : STAYS[x.cat] ?? 60; before = x;
+  }
+  return stops;
+}
+
+// 일행의 취향 맞추기. 순위가 높을수록 큰 점수를 주고, 저마다 한 곳은 꼭 들어가게 하루의 종류를 정한다.
+export function blend(people) {
+  const score = Object.fromEntries(Object.keys(CATS).map((k) => [k, 0]));
+  people.forEach((p) => p.like.forEach((k, i) => { score[k] += 5 - i; }));
+  return Object.keys(CATS).filter((k) => score[k]).sort((a, b) => score[b] - score[a]);
+}
+export function groupSlots(people, day) {
+  const order = blend(people), cats = ['see', 'eat'], left = () => people.filter((p) => p.like.length && !p.like.some((k) => cats.includes(k)));
+  const lone = new Set(left().map((p) => p.like[0]));
+  if (lone.size > 2 && !people.some((p) => p.like.includes('see'))) cats.shift(); // 아무도 원하지 않으면 볼거리 자리를 내준다.
+  while (cats.length < 4 || left().length) {
+    // 아직 한 곳도 못 받은 사람을 먼저 챙기고, 모두 챙겼으면 여럿이 좋아하는 것을 넣는다.
+    const wait = left(), pool = wait.length ? blend(wait) : order.filter((k) => !cats.slice(2).includes(k) && (k !== 'see' && k !== 'eat' || cats.filter((c) => c === k).length < 2));
+    cats.push(pool[wait.length ? 0 : (day % Math.max(1, Math.min(2, pool.length)))] || (day % 2 ? 'rest' : 'shop'));
+  }
+  const last = cats.lastIndexOf('eat');
+  if (last > 1) cats.push(...cats.splice(last, 1)); // 두 번째 식사는 저녁으로 보낸다.
+  return cats.map((cat) => ({ cat, time: '' }));
+}
+export const matches = (person, stops) => stops.filter((x) => person.like.includes(x.cat)).length;
 
 // 걸어가는 길에 들를 만한 구경거리. 물건 가게는 빼고, 휠체어나 유모차로 다니면 편의시설 정보가 있는 곳만 권한다. 조금만 돌아가면 되는 곳을 골라 가는 순서대로 준다.
 const LOOK = { see: 0, shop: 0.12, act: 0.15, rest: 0.4 };

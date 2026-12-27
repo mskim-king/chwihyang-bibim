@@ -61,7 +61,7 @@ test('주차장과 렌터카는 가까운 순서로 나온다', async () => {
 });
 test('점검 화면: 신청하지 않은 API만 실패로 나온다', async () => {
   const { body } = await json('/api/check');
-  assert.deepEqual(body.items.filter((x) => !x.ok).map((x) => x.name), ['자동차 길 찾기 (카카오모빌리티)', '걷는 길 찾기 (카카오맵)', '버스도착정보']);
+  assert.deepEqual(body.items.filter((x) => !x.ok).map((x) => x.name), ['AI 코스 추천', '자동차 길 찾기 (카카오모빌리티)', '걷는 길 찾기 (카카오맵)', '버스도착정보']);
 });
 test('잘못된 요청을 막고 인증키를 내보내지 않는다', async () => {
   for (const p of ['/api/spots?region=seoul', '/api/spots?region=__proto__', '/api/bus?from=a&to=b', '/api/parking?at=1,2']) assert.equal((await get(p)).code, 400, p);
@@ -83,7 +83,7 @@ test('실제 지도 허가: 키가 있어야 하고 한도를 넘으면 거절�
 test('장소 정보: 목록에 있는 곳만 묻고, 두 번째부터는 저장한 자료를 쓴다', async () => {
   const { body: all } = await json('/api/spots?region=jeonju'), eat = all.spots.find((s) => s.type === '39'), see = all.spots.find((s) => s.type === '12');
   const { body } = await json(`/api/place?region=jeonju&id=${eat.id}`);
-  assert.equal(body.menu, '비빔밥'); assert.equal(body.more, '비빔밥, 육회 & 모주'); assert.equal(body.open, '10:00~20:00'); assert.equal(body.rest, '월요일');
+  assert.equal(body.menu, '비빔밥'); assert.equal(body.more, '비빔밥, 육회 & 모주'); assert.equal(body.open, '10:00~20:00'); assert.equal(body.rest, '매주 월요일');
   assert.deepEqual(body.photos, ['https://tong.visitkorea.or.kr/1.jpg', 'https://tong.visitkorea.or.kr/2.jpg']); assert.match(body.about, /^오래된 곳이에요\. 천천히/);
   assert.equal((await json(`/api/place?region=jeonju&id=${see.id}`)).body.open, '09:00~18:00');
   await json('/api/place?region=jeonju&id=998'); // 축제와 숙소 목록을 처음 한 번 받는다.

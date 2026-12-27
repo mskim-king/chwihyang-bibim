@@ -3,12 +3,14 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadEnv, ROOT } from './lib/env.mjs';
-import { getSpots, getDetail } from './lib/tour.mjs';
+import { getSpots, getDetail, hoursOf } from './lib/tour.mjs';
 import { popularOf, withRanks } from './lib/popular.mjs';
 import { festivalsOf } from './lib/festival.mjs';
 import { tasteOf } from './lib/taste.mjs';
 import { staysOf } from './lib/stay.mjs';
 import { routeOf } from './lib/route.mjs';
+import { aiKey, readWish, pickPlaces } from './lib/ai.mjs';
+import { englishOf, englishPlace } from './lib/english.mjs';
 import { easyIds, easyDetail } from './lib/easy.mjs';
 import { reviewsOf, restKey } from './lib/review.mjs';
 import { benefitsFor } from './lib/benefit.mjs';
@@ -16,7 +18,7 @@ import { directBuses, nearby } from './lib/transport.mjs';
 import { runChecks } from './lib/check.mjs';
 import { serviceKey } from './lib/datago.mjs';
 import { take, usageOf } from './lib/usage.mjs';
-import { REGIONS } from './public/regions.js';
+import { REGIONS, CATS } from './public/regions.js';
 import { dedupe } from './public/same.js';
 
 loadEnv();
@@ -42,10 +44,21 @@ async function readBody(req) {
 }
 const text = (v, n) => String(v ?? '').slice(0, n);
 
+async function spotsOf(r) {
+    const out = { ...await getSpots(r) };
+    if (out.source !== 'live') return out;
+    out.merged = [];
+    out.spots = dedupe(out.spots, r, out.merged);
+    const p = await popularOf(r);
+    const easy = await easyIds(r), ids = new Set(easy.ids);
+    // 같은 곳으로 합친 장소는 지운 쪽 번호로 등록되어 있을 수도 있다.
+    return { ...out, spots: withRanks(out.spots, p, r).map((x) => (ids.has(x.id) ? { ...x, easy: true } : x)), popular: p.ready ? p.month : null, easyReady: easy.ready };
+}
+
 let lastCheck = null;
 const api = {
   // 카카오 JavaScript 키는 원래 브라우저에 공개되는 키다. 등록한 도메인에서만 동작한다.
-  'GET /api/config': async () => ({ kakaoKey: process.env.KAKAO_JS_KEY || '', hasDataKey: Boolean(serviceKey()), hasReviewKey: Boolean(restKey()) }),
+  'GET /api/config': async () => ({ kakaoKey: process.env.KAKAO_JS_KEY || '', hasDataKey: Boolean(serviceKey()), hasReviewKey: Boolean(restKey()), hasAi: Boolean(aiKey()) && Boolean(serviceKey()) }),
   // 카카오 지도를 새로 만들기 직전에 자리를 잡는다. 정한 횟수를 넘으면 그림 지도를 쓴다.
   'POST /api/map-permit': async () => ({ ok: Boolean(process.env.KAKAO_JS_KEY) && take('kakaoMap') }),
   'POST /api/search-permit': async () => ({ ok: Boolean(process.env.KAKAO_JS_KEY) && take('kakaoSearch') }),
@@ -59,16 +72,33 @@ const api = {
     if (name.length < 2) throw new BadInput('장소 이름이 없습니다');
     return reviewsOf(r, name);
   },
-  'GET /api/spots': async (q) => {
-    const r = region(q), out = { ...await getSpots(r) };
-    if (out.source !== 'live') return out;
-    out.merged = [];
-    out.spots = dedupe(out.spots, r, out.merged);
-    const p = await popularOf(r);
-    const easy = await easyIds(r), ids = new Set(easy.ids);
-    // 같은 곳으로 합친 장소는 지운 쪽 번호로 등록되어 있을 수도 있다.
-    return { ...out, spots: withRanks(out.spots, p, r).map((x) => (ids.has(x.id) ? { ...x, easy: true } : x)), popular: p.ready ? p.month : null, easyReady: easy.ready };
+  'GET /api/spots': async (q) => spotsOf(region(q)),
+  // 쉬는 날과 이용 시간. 목록에 있는 장소만 묻는다.
+  'POST /api/hours': async (q, req) => {
+    const r = region(q), body = await readBody(req);
+    if (!Array.isArray(body?.ids)) throw new BadInput('장소 목록이 없습니다');
+    return hoursOf(r, [...new Set(body.ids.map((x) => text(x, 12)))].filter((x) => /^\d+$/.test(x)).slice(0, 16));
   },
+  'POST /api/ai-read': async (q, req) => {
+    const t = text((await readBody(req))?.text, 400).trim();
+    if (t.length < 4) throw new BadInput('어떤 여행을 원하는지 조금 더 적어 주세요');
+    return readWish(t);
+  },
+  'POST /api/ai-pick': async (q, req) => {
+    const r = region(q), b = await readBody(req), likes = (l) => (Array.isArray(l) ? [...new Set(l)].filter((k) => Object.hasOwn(CATS, k)) : []);
+    const dates = (Array.isArray(b?.dates) ? b.dates : []).filter((d) => /^20\d\d-\d\d-\d\d$/.test(d) && !Number.isNaN(Date.parse(d))).slice(0, 3);
+    if (!dates.length) throw new BadInput('여행 날짜가 없습니다');
+    const { source, spots } = await spotsOf(r);
+    if (source !== 'live') throw new BadInput('관광정보를 받지 못해 AI가 고를 수 없어요');
+    const people = (Array.isArray(b.people) ? b.people : []).slice(0, 4).map((p, i) => ({ name: text(p?.name, 10).trim() || `일행 ${i + 1}`, like: likes(p?.like), note: text(p?.note, 80) }));
+    return pickPlaces({ region: r, spots, dates, like: likes(b.like), easy: b.easy === true, budget: Math.min(2000000, Math.max(0, Number(b.budget) || 0)), note: text(b.note, 400), avoid: text(b.avoid, 80), people });
+  },
+  'POST /api/english': async (q, req) => {
+    const r = region(q), body = await readBody(req);
+    if (!Array.isArray(body?.places)) throw new BadInput('장소 목록이 없습니다');
+    return englishOf(r, body.places.slice(0, 20).map((p) => ({ id: text(p?.id, 60), name: text(p?.name, 60), lat: Number(p?.lat) || null, lng: Number(p?.lng) || null })));
+  },
+  'GET /api/english-place': async (q) => { const r = region(q), id = q.get('id') || ''; if (!/^\d{1,12}$/.test(id)) throw new BadInput('장소 번호가 올바르지 않습니다'); return englishPlace(r, id); },
   'POST /api/taste': async (q, req) => {
     const r = region(q), body = await readBody(req);
     if (!Array.isArray(body?.places)) throw new BadInput('장소 목록이 없습니다');

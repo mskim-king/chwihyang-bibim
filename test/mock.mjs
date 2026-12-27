@@ -15,7 +15,7 @@ function tour(q) {
 }
 const market = Array.from({ length: 3 }, (_, i) => ({ 가맹점명: `상점${i}`, '소속 시장명(또는 상점가)': '전주남부시장', 소재지: `전북특별자치도 전주시 완산구 풍남문2길 ${i}`, '지류형 가맹 여부': 'Y', '디지털형 가맹 여부': 'N' }));
 const route = [['S1', 1], ['S9', 2], ['S2', 3]];
-export const asked = [], seen = [], REST = 'rest-secret';
+export const talks = [], asked = [], seen = [], REST = 'rest-secret';
 const blog = (q) => ({ meta: { total_count: 1234 }, documents: q === '없는집' ? [] : [{ title: `<b>${q}</b> 다녀왔어요`, contents: '국물이 &quot;진해요&quot; <b>추천</b>', url: 'https://blog.test/1', blogname: '맛집일기', thumbnail: 'http://img.test/a.jpg', datetime: '2026-11-02T10:00:00.000+09:00' }, { title: '다른 가게', contents: '상관없는 글', url: 'https://blog.test/2', blogname: 'x', thumbnail: '', datetime: '' }, { title: q, contents: '', url: 'javascript:alert(1)', blogname: 'y', thumbnail: '', datetime: '' }] });
 export const mock = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://m'), q = u.searchParams, p = u.pathname; seen.push(p);
@@ -23,6 +23,16 @@ export const mock = http.createServer((req, res) => {
   if (p === '/oas/docs' && q.get('namespace') === '15175138/v1') return json({ paths: { '/15175138/v1/uddi:fest': { get: { summary: '전북특별자치도_문화축제정보_20171231' } } } });
   if (p === '/oas/docs') return json({ paths: { '/3060079/v1/uddi:old': { get: { summary: '가맹점 현황_20250731' } }, '/3060079/v1/uddi:new': { get: { summary: '가맹점 현황_20261031' } } } });
   if (p === '/v2/search/blog') return req.headers.authorization === `KakaoAK ${REST}` ? json(blog(q.get('query'))) : json({ message: 'bad' }, 401);
+  if (p === '/ai/chat/completions') {
+    let raw = ''; req.on('data', (c) => { raw += c; }); req.on('end', () => {
+      if (req.headers.authorization !== 'Bearer ai-secret') return json({ error: 'bad' }, 401);
+      const b = JSON.parse(raw), data = JSON.parse(b.messages[1].content); talks.push({ body: b, data });
+      const say = (o) => json({ choices: [{ message: { content: '```json\n' + JSON.stringify(o) + '\n```' } }] });
+      if (data.places) { const by = (k) => data.places.filter((x) => x.kind === k).map((x) => x.id), [s, e, m, r] = ['see', 'eat', 'shop', 'rest'].map(by); return say({ days: data.dates.map((_, d) => [{ id: s[d], why: '가깝고 유명해요 <b>' }, { id: e[d], why: '대표 메뉴가 있어요' }, { id: m[d], why: '지역 시장' }, { id: r[d], why: '쉬기 좋아요' }, { id: 'ghost', why: '없는 곳' }, { id: s[0], why: '중복' }]), summary: '천천히 걷는 코스예요', deal: data.people.map((x) => `${x.name}님은 시장을 얻었어요`) }); }
+      return say({ region: 'jeonju', days: 2, budget: 47300, like: ['eat', 'hack', 'rest'], easy: true, avoid: '매운 것', wish: '', understood: '부모님과 천천히 걷는 여행이군요.' });
+    });
+    return;
+  }
   if (p === '/v1/directions' || p === '/v2/routing/walk') {
     if (req.headers.authorization !== `KakaoAK ${REST}`) return json({ code: -401, msg: 'bad key' }, 401);
     asked.push(Object.fromEntries(q));
@@ -37,6 +47,7 @@ export const mock = http.createServer((req, res) => {
   }
   if (q.get('serviceKey') !== KEY) { res.writeHead(200); return res.end('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'); }
   if (p.includes('/KorWithService2/') && process.env.MOCK_NO_EASY) { res.writeHead(403); return res.end('Forbidden'); }
+  if (p.endsWith('/EngService2/areaBasedList2')) return json(wrap(q.get('lDongSignguCd') === '111' ? [{ contentid: '9001', title: 'Sight No. 2 (볼거리 2호)', addr1: '2, Siheom-ro, Jeonju-si', mapx: '127.154', mapy: '35.819' }, { contentid: '9002', title: 'No Korean', addr1: '', mapx: '127.15', mapy: '35.81' }] : []));
   if (p.endsWith('/KorWithService2/areaBasedList2')) return json(wrap(q.get('lDongSignguCd') === '111' ? [{ contentid: '111121' }, { contentid: '111123' }] : []));
   if (p.endsWith('/detailWithTour2')) return json(wrap([{ contentid: q.get('contentId'), wheelchair: '대여가능(2대)<br>안내소_무장애 편의시설', restroom: '장애인 화장실 있음', elevator: '없음', parking: '', brailepromotion: '안내판 있음_시각장애인 편의시설' }]));
   if (p.endsWith('/areaBasedList2')) return json(tour(q));
@@ -49,7 +60,7 @@ export const mock = http.createServer((req, res) => {
   if (p.endsWith('/detailImage2')) return json(wrap([1, 2].map((n) => ({ originimgurl: `http://tong.visitkorea.or.kr/${n}.jpg` })).concat({ originimgurl: 'https://evil.test/x.jpg' })));
   if (p.endsWith('/detailIntro2') && q.get('contentTypeId') === '12') return json(wrap([{ usetime: '09:00~18:00', restdate: '연중무휴', parking: '가능' }]));
   if (p.endsWith('/detailIntro2') && q.get('contentTypeId') === '32') return json(wrap([{ checkintime: '15:00', checkouttime: '11:00', parkinglodging: '가능' }]));
-  if (p.endsWith('/detailIntro2')) return json(wrap(q.get('contentTypeId') === '39' ? [{ contentid: q.get('contentId'), firstmenu: '비빔밥', treatmenu: '비빔밥<br>육회 &amp; 모주', opentimefood: '10:00~20:00<br />', restdatefood: '월요일', parkingfood: '' }] : []));
+  if (p.endsWith('/detailIntro2')) return json(wrap(q.get('contentTypeId') === '39' ? [{ contentid: q.get('contentId'), firstmenu: '비빔밥', treatmenu: '비빔밥<br>육회 &amp; 모주', opentimefood: '10:00~20:00<br />', restdatefood: '매주 월요일', parkingfood: '' }] : []));
   if (p.endsWith('/LocgoHubTarService1/areaBasedList1')) return process.env.MOCK_NO_HUB ? json({ OpenAPI_ServiceResponse: { cmmMsgHeader: { returnReasonCode: '30' } } }, 403) : json(wrap(q.get('baseYm') === '202610' && q.get('signguCd') === '52111' ? [{ hubTatsCd: 'a1', hubTatsNm: '새로뜬정원', hubRank: '1', hubCtgryLclsNm: '관광지', hubCtgryMclsNm: '자연관광', signguNm: '전주시 완산구', hubBsicAdres: '전북특별자치도 전주시', mapX: '127.15', mapY: '35.81' }, { hubTatsCd: 'a2', hubTatsNm: '전주볼거리 3호', hubRank: '2', hubCtgryLclsNm: '관광지', signguNm: '전주시 완산구' }, { hubTatsCd: 'a3', hubTatsNm: '한옥호텔', hubRank: '3', hubCtgryLclsNm: '숙박', mapX: '127.15', mapY: '35.81' }] : []));
   if (p.endsWith('/getCrdntPrxmtSttnList')) return json(wrap([Number(q.get('gpsLati')) > 35.82 ? { nodeid: 'S2', citycode: 35010, nodenm: '도착정류소', gpslati: 35.845, gpslong: 127.12 } : { nodeid: 'S1', citycode: 35010, nodenm: '출발정류소', gpslati: 35.815, gpslong: 127.15 }]));
   if (p.endsWith('/getSttnThrghRouteList')) return json(wrap([{ routeid: 'R1', routeno: 79 }, { routeid: `only${q.get('nodeid')}`, routeno: 5 }]));

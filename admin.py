@@ -11,6 +11,7 @@ import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+import policy
 import report
 import visits
 from visits import CATS, KST, MODES, REGIONS, USES
@@ -194,6 +195,12 @@ def show() -> None:
     with right:
         st.markdown("**많이 쓴 기능**")
         bars([(USES[k], v) for k, v in Counter(u["what"] for u in uses if u["what"] != "start").most_common()], "기능", "번")
+
+    st.subheader("정책에 참고할 점")
+    tips = policy.ideas(trips, moves, uses, pairs)
+    for name, why, todo in tips:
+        st.markdown(f"**{name}**  \n{why}  \n{todo}")
+    st.caption(policy.NOTE if tips else f"코스 기록이 {policy.ENOUGH}개가 되면 나와요. 지금은 {n}개예요.")
 
     st.subheader("관광 코스 목록")
     table(pd.DataFrame([{"만든 때": t["at"][:16].replace("T", " "), "지역": REGIONS[t["region"]], "여행 날짜": t.get("date") or "", "기간": STAY[t["stay"]], "하루 예산(원)": t.get("budget"), "취향 순서": ", ".join(CATS[k] for k in t["like"]), "휠체어·유모차": "예" if t["easy"] else "",

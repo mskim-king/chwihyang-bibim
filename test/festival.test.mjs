@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mergeFestivals, pickFestivals, sameFestival } from '../lib/festival.mjs';
+const f = (id, name, start, end = start, more = {}) => ({ id, name, region: 'buan', start, end, addr: '', place: '', tel: '', image: '', about: '', lat: null, lng: null, ...more });
+const names = (list) => list.map((x) => x.name);
+test('표기만 다른 같은 축제는 하나로 합치고 빈칸을 채운다', () => {
+  const out = mergeFestivals([f('1', '변산 해넘이축제', '2026-12-31')], [f('a', '2026년 변산해넘이축제', '2026-12-31', '2026-12-31', { place: '변산해수욕장 일원', tel: '063' }), f('b', '제5회 부안 변산 해넘이 페스티벌', '2026-12-31')]);
+  assert.deepEqual(out.map((x) => [x.id, x.place, x.tel]), [['1', '변산해수욕장 일원', '063']]);
+});
+test('한 자료 안에서 겹친 것과, 이름이 다르게 적힌 같은 날 같은 장소의 축제도 합친다', () => {
+  assert.equal(mergeFestivals([f('1', '설숭어축제', '2026-12-04', '2026-12-06'), f('2', '부안 설숭어축제', '2026-12-05', '2026-12-06')], []).length, 1);
+  const at = { addr: '부안군 진서면 곰소로 9' };
+  assert.ok(sameFestival(f('1', '부안 곰소젓갈&왕새우축제', '2026-10-02', '2026-10-04', at), f('2', '곰소 왕새우 젓갈축제', '2026-10-02', '2026-10-04', at)));
+});
+test('서로 다른 축제와 다른 해의 축제, 다른 시군의 축제는 남긴다', () => {
+  const at = { addr: '군산시 중앙로 1' };
+  assert.equal(mergeFestivals([f('1', '군산짬뽕페스티벌', '2026-10-08', '2026-10-11', { ...at, region: 'gunsan' }), f('2', '군산시간여행축제', '2026-10-08', '2026-10-11', { ...at, region: 'gunsan' })], []).length, 2);
+  assert.equal(mergeFestivals([f('1', '변산해넘이축제', '2025-12-31'), f('2', '변산해넘이축제', '2026-12-31')], []).length, 2);
+  assert.ok(!sameFestival(f('1', '제야축제', '2026-12-31', '2026-12-31', { region: 'jeonju' }), f('2', '제야축제', '2026-12-31')));
+});
+test('열리는 축제, 다가오는 축제, 지난 기록 사이에도 같은 이름이 되풀이되지 않는다', () => {
+  const all = mergeFestivals([f('1', '변산해넘이축제', '2026-12-31'), f('2', '변산해넘이축제', '2025-12-31'), f('3', '설숭어축제', '2025-12-05', '2025-12-06'), f('4', '설숭어축제', '2024-12-06', '2024-12-07')], []);
+  const day = pickFestivals(all, [f('', '해넘이축제', '2017-12-31')], 'buan', '2026-12-31', 1);
+  assert.deepEqual(names(day.now), ['변산해넘이축제']); assert.deepEqual(day.used, []);
+  const dec = pickFestivals(all, [f('', '부안설숭어축제', '2017-12-08')], 'buan', '2026-12-08', 1);
+  assert.deepEqual(names(dec.soon), ['변산해넘이축제']); assert.deepEqual(dec.used.map((x) => [x.name, x.year]), [['설숭어축제', '2025']]);
+});

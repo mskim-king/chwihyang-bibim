@@ -64,7 +64,7 @@ def has_rows(file: Path) -> bool:
 def fetch_live(env: dict) -> None:
     """빠진 자료만 뒤에서 받는다. 서버가 새로 켜지면 파일이 사라지므로 켤 때마다 확인한다."""
     folder = Path(env.get("LIVE_DIR") or ROOT / "data" / "live")
-    missing = [name for name in LIVE if not has_rows(folder / f"{name}.json")]
+    missing = [name for name in LIVE if not has_rows(folder / f"{name}.json") and not (name == "local" and has_rows(ROOT / "data" / "local.json"))]
     if env.get("DATA_GO_KR_KEY") and missing:
         subprocess.run([str(NODE), "scripts/fetch-data.mjs", *missing], cwd=ROOT, env=env, check=False)
 

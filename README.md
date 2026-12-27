@@ -88,3 +88,13 @@ Node.js 18.17 이상이 필요합니다. 따로 설치할 패키지는 없습니
 ## 시험
 
 `npm test`는 가짜 공공데이터 서버로 코스 만들기, 가맹점 대조, 버스 방향, 키 노출 여부를 확인합니다. 실제 API 응답은 점검 화면에서 확인하세요.
+
+## 지역화폐 가맹점 자료 넣기
+
+지역화폐 자료를 주는 기관이 Streamlit 서버의 접속을 막고 있습니다. 국내에 있는 맥의 터미널에서 아래 한 줄을 실행하면 전북 14개 시군 자료를 받아 `다운로드/local.json`으로 저장합니다. 인증키는 실행한 뒤 물어보며, 저장하지 않습니다.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/mskim-king/chwihyang-bibim/main/scripts/get-local.pl -o /tmp/get-local.pl && perl /tmp/get-local.pl
+```
+
+받은 파일을 이 저장소의 `data/local.json`에 올리면 앱에 반영됩니다. 가맹점은 계속 바뀌므로 가끔 다시 받아 주세요.

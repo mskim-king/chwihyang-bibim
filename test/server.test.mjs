@@ -102,6 +102,17 @@ test('블로그 후기: 이름이 나온 글만 주고 REST 키는 내보내지 
   assert.equal((await ask('')).code, 400); assert.ok(!(await get('/api/config')).text.includes(REST));
   process.env.KAKAO_REST_KEY = '';
 });
+test('내 컴퓨터에서 받는 지역화폐 프로그램: 저장하고, 앱이 읽고, 키를 남기지 않는다', async () => {
+  const { spawn } = await import('node:child_process'), out = `${process.env.LIVE_DIR}/pc.json`;
+  const run = (key) => new Promise((ok) => { const p = spawn('perl', ['scripts/get-local.pl'], { env: { ...process.env, BIBIM_API: process.env.DATA_GO_APIS, BIBIM_OUT: out } }); let t = ''; p.stdout.on('data', (d) => { t += d; }); p.stderr.on('data', (d) => { t += d; }); p.on('close', (code) => ok({ code, t })); p.stdin.end(`${key}\n`); });
+  const bad = await run('wrong-key-000'); assert.equal(bad.code, 1); assert.match(bad.t, /인증키가 맞는지/); assert.ok(!fs.existsSync(out));
+  const good = await run(encodeURIComponent(KEY)); assert.equal(good.code, 0, good.t);
+  const saved = fs.readFileSync(out, 'utf8'); assert.ok(!(saved + good.t).includes(KEY) && !(saved + good.t).includes(encodeURIComponent(KEY)));
+  const data = JSON.parse(saved); assert.equal(data.regions, Object.keys(REGIONS).join(',')); assert.equal(data.asOf, '2026-11-01'); assert.deepEqual(data.rows.jeonju, [{ addr: '시험로 1', name: '밥집 1호' }]);
+  fs.rmSync(`${process.env.LIVE_DIR}/local.json`); process.env.LOCAL_FILE = out;
+  const { body } = await json('/api/benefits?region=jeonju', { method: 'POST', body: JSON.stringify({ places: [{ id: '1', name: '밥집 1호', addr: '전북특별자치도 전주시 완산구 시험로 1' }] }) });
+  assert.equal(body.items[0].local.state, 'yes'); assert.equal(body.asOf.local, '2026-11-01');
+});
 test('카카오 장소 검색 허가: 키가 없으면 거절하고 지도와 따로 센다', async () => {
   const ask = async () => (await json('/api/search-permit', { method: 'POST' })).body.ok;
   assert.equal(await ask(), false); process.env.KAKAO_JS_KEY = 'js'; assert.equal(await ask(), true); process.env.KAKAO_JS_KEY = '';

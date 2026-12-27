@@ -159,3 +159,5 @@ body::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { background: #6E
 .steps small { color: var(--soft); }
 .list .note.warn { margin-bottom: 10px; }
 .list .small { white-space: normal; }
+.what .ease { font-size: 14px; color: #54348A; }
+.what .ease.hard { color: var(--deep); font-weight: 700; }

@@ -221,6 +221,22 @@ function dayTabs() {
   }));
 }
 const splitDay = () => splitBudget(st.budget, st.like, [...new Set(st.plan[st.day].filter((x) => !x.spot.desk).map((x) => x.cat))]);
+// 휠체어나 유모차로 다닐 때 코스의 각 장소에 편의시설을 짧게 보여 준다. 한 번 물은 곳은 다시 묻지 않는다.
+const easyBy = {};
+async function askEasy() {
+  if (!st.easy || !st.plan) return;
+  const region = regionOfDay(st.day), ask = st.plan[st.day].filter((x) => !x.spot.desk).map((x) => twin(x.spot, region)).filter((x) => x && live(x).easy && !easyBy[x.id]);
+  if (!ask.length) return;
+  ask.forEach((x) => { easyBy[x.id] = { facts: [] }; });
+  await Promise.all(ask.map((x) => call(`/api/easy?region=${region}&id=${x.id}`).then((r) => { easyBy[x.id] = r; }).catch(() => { delete easyBy[x.id]; })));
+  if (st.step === 'plan' && !$sheet.open) draw();
+}
+function easyLine(p) {
+  const f = st.easy && !p.desk && easyBy[twin(p, regionOfDay(st.day))?.id]?.facts;
+  if (!f?.length) return null;
+  const hard = f.some(([k, v]) => ['출입구', '접근로'].includes(k) && /불가|어려|힘들|계단|턱이 있|턱 있/.test(v));
+  return h('span', { class: hard ? 'ease hard' : 'ease' }, hard ? '들어가기 어려울 수 있어요. 눌러서 확인하세요' : `편의시설: ${f.filter(([k]) => !/안내|유아 의자/.test(k)).slice(0, 4).map(([k]) => k).join(', ') || f[0][0]}`);
+}
 const easyTag = (p) => (live(p).easy ? h('span', { class: 'tag easy' }, '무장애 정보') : null);
 function cashFor(cat) {
   const same = st.plan[st.day].filter((x) => x.cat === cat && !x.spot.desk).length || 1;
@@ -249,12 +265,13 @@ function picture(stop, size) {
   return box;
 }
 function planView() {
+  setTimeout(askEasy);
   const stops = st.plan[st.day], r = REGIONS[st.region];
   return [top(`${r.name} ${STAY[st.stay - 1]} 코스`, () => goStep('taste')), dayTabs(), h('main', { class: 'body' },
     stops.length ? h('ol', { class: 'stops' }, stops.map((x, i) => {
       const n = st.like.indexOf(x.cat) + 1;
       return h('li', { class: 'stop' }, picture(x, 38),
-        h('button', { class: 'what', 'data-i': i, onclick: () => stopSheet(i) }, h('span', { class: 'when' }, `${x.time} ${x.spot.desk || CATS[x.cat].name}`), h('strong', {}, x.spot.name), menuLine(x.spot.id),
+        h('button', { class: 'what', 'data-i': i, onclick: () => stopSheet(i) }, h('span', { class: 'when' }, `${x.time} ${x.spot.desk || CATS[x.cat].name}`), h('strong', {}, x.spot.name), menuLine(x.spot.id), easyLine(x.spot),
           !x.spot.desk && h('span', { class: `cash${n ? ' like' : ''}` }, `예산 ${won(cashFor(x.cat))}${n ? `, 내 취향 ${n}번` : ''}`), h('span', { class: 'row' }, hotTag(x.spot), passTag(x.spot, regionOfDay(st.day)), benefitTag(x.spot.id), buzzTag(x.spot.id), easyTag(x.spot), starTag(x.spot))),
         !x.spot.desk && h('button', { class: 'small', 'data-w': i, 'aria-label': `${x.spot.name} 바꾸기`, onclick: () => swap(i) }, '바꾸기'));
     })) : h('p', {}, '이날 일정이 비어 있어요. 장소를 추가해 보세요.'),

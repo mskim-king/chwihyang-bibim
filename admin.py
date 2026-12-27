@@ -4,12 +4,14 @@ import random
 import time
 from collections import Counter
 from datetime import datetime, timedelta
+from statistics import median
 
 import altair as alt
 import pandas as pd
 import pydeck as pdk
 import streamlit as st
 
+import report
 import visits
 from visits import CATS, KST, MODES, REGIONS, USES
 
@@ -123,14 +125,8 @@ def flow_map(pairs: list[tuple]) -> None:
     st.caption("굵은 선일수록 많이 이어진 동선이에요. 선은 두 곳을 곧게 이은 것이며 실제 도로 모양은 아니에요.")
 
 
-def safe(v):
-    """엑셀에서 수식으로 실행되지 않게 한다."""
-    return "'" + v if isinstance(v, str) and v[:1] in ("=", "+", "-", "@") else v
-
-
-def table(df: pd.DataFrame, name: str, key: str, height: int = 400) -> None:
+def table(df: pd.DataFrame, height: int = 400) -> None:
     st.dataframe(df, hide_index=True, width="stretch", height=height)
-    st.download_button("엑셀용 파일로 받기 (CSV)", df.map(safe).to_csv(index=False).encode("utf-8-sig"), f"{name}.csv", "text/csv", key=key, disabled=df.empty)
 
 
 def show() -> None:
@@ -143,14 +139,15 @@ def show() -> None:
     if sample:
         st.warning("지금 보이는 숫자는 모두 지어낸 예시예요. 실제 이용 기록이 아니니 발표나 보고에 쓰지 마세요.")
     elif source == "file":
-        st.info("기록을 앱 안의 파일에만 저장하고 있어요. 앱이 다시 켜지면 지워지니 아래에서 파일로 받아 두거나 외부 저장소를 연결하세요.")
+        st.info("기록을 앱 안의 파일에만 저장하고 있어요. 앱이 다시 켜지면 지워지니 엑셀 보고서로 받아 두거나 외부 저장소를 연결하세요.")
     elif source == "broken":
         st.error("외부 저장소에서 읽지 못해 앱 안의 파일을 보여 드려요. Secrets 의 SUPABASE_URL, SUPABASE_KEY 와 visits 표를 확인하세요. 무료 저장소는 일주일쯤 쓰지 않으면 멈춥니다.")
     if visits.shared()["failed"] and not sample:
         st.error(f"외부 저장소에 적지 못한 기록이 있어요 ({visits.shared()['failed']}).")
 
     a, b = st.columns(2)
-    days = {"최근 7일": 7, "최근 30일": 30, "최근 90일": 90, "전체": 0}[a.selectbox("기간", ["최근 7일", "최근 30일", "최근 90일", "전체"], index=1)]
+    term = a.selectbox("기간", ["최근 7일", "최근 30일", "최근 90일", "전체"], index=1)
+    days = {"최근 7일": 7, "최근 30일": 30, "최근 90일": 90, "전체": 0}[term]
     region = b.selectbox("지역", [None, *REGIONS], format_func=lambda k: REGIONS[k] if k else "전북 전체")
     since = (datetime.now(KST) - timedelta(days=days)).isoformat() if days else ""
     rows = [r for r in rows if isinstance(r, dict) and r.get("region") in REGIONS and str(r.get("at", "")) >= since]
@@ -161,18 +158,26 @@ def show() -> None:
         moves = [m for m in moves if m["region"] == region]
         uses = [u for u in uses if u["region"] == region]
 
-    n, money = len(trips), sorted(t["budget"] for t in trips if t.get("budget"))
+    n, money = len(trips), [t["budget"] for t in trips if t.get("budget")]
     c = st.columns(4)
     c[0].metric("만든 코스", f"{n:,}개")
     c[1].metric("하룻밤 이상", f"{sum(t['stay'] > 1 for t in trips) / n:.0%}" if n else "-")
-    c[2].metric("하루 예산 가운데값", f"{money[len(money) // 2]:,}원" if money else "-")
+    c[2].metric("하루 예산 가운데값", f"{median(money):,.0f}원" if money else "-")
     c[3].metric("휠체어·유모차 동행", f"{sum(t['easy'] for t in trips) / n:.0%}" if n else "-")
+
+    pairs = steps_of(trips, region)
+    places = Counter(s["name"] for t in trips for d in t["days"] if not region or d["region"] == region for s in d["stops"] if s["name"] not in HIDE).most_common()
+    now, area = datetime.now(KST).replace(tzinfo=None), REGIONS[region] if region else "전북 전체"
+    span = f"{now - timedelta(days=days):%Y-%m-%d} ~ {now:%Y-%m-%d} ({term})" if days else f"{min((t['at'][:10] for t in trips), default=f'{now:%Y-%m-%d}')} ~ {now:%Y-%m-%d} (전체)"
+    st.download_button("엑셀 보고서 받기", report.build(trips, moves, uses, pairs, places, span, area, now, sample) if n else b"", f"{'예시_' if sample else ''}취향비빔_이용분석_{area.replace(' ', '')}_{now:%Y%m%d}.xlsx",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary", icon=":material/download:", disabled=not n, on_click="ignore", help="지금 고른 기간과 지역으로 만들어요. 요약, 지역별 이용, 관광 동선, 이동 방법, 코스 목록이 들어 있어요.")
+    if not n:
+        st.caption("이 기간에 만든 코스가 없어 보고서를 만들 수 없어요.")
 
     st.subheader("지역별 이용")
     table(pd.DataFrame([{"지역": name, "출발한 코스": len(mine := [t for t in everyone if t["region"] == k]), "옆 동네로 들름": sum(t.get("near") == k for t in everyone), "하룻밤 이상": sum(t["stay"] > 1 for t in mine), "휠체어·유모차": sum(t["easy"] for t in mine),
-                         "하루 예산 평균": f"{round(sum(t['budget'] or 0 for t in mine) / len(mine)):,}" if mine else "-"} for k, name in REGIONS.items()]).sort_values("출발한 코스", ascending=False), "지역별_이용", "d1", 530)
+                         "하루 예산 평균": f"{round(sum(t['budget'] or 0 for t in mine) / len(mine)):,}" if mine else "-"} for k, name in REGIONS.items()]).sort_values("출발한 코스", ascending=False), 530)
 
-    pairs = steps_of(trips, region)
     st.subheader("관광 동선")
     flow_map(pairs)
     left, right = st.columns(2)
@@ -181,7 +186,7 @@ def show() -> None:
         bars(Counter(f"{x['name']} → {y['name']}" for x, y in pairs).most_common(10), "동선", "번")
     with right:
         st.markdown("**코스에 많이 담긴 곳**")
-        bars(Counter(s["name"] for t in trips for d in t["days"] if not region or d["region"] == region for s in d["stops"] if s["name"] not in HIDE).most_common(10), "장소", "번")
+        bars(places[:10], "장소", "번")
     left, right = st.columns(2)
     with left:
         st.markdown("**길 찾기에서 본 이동 방법**")
@@ -192,9 +197,9 @@ def show() -> None:
 
     st.subheader("관광 코스 목록")
     table(pd.DataFrame([{"만든 때": t["at"][:16].replace("T", " "), "지역": REGIONS[t["region"]], "여행 날짜": t.get("date") or "", "기간": STAY[t["stay"]], "하루 예산(원)": t.get("budget"), "취향 순서": ", ".join(CATS[k] for k in t["like"]), "휠체어·유모차": "예" if t["easy"] else "",
-                         "코스": " / ".join(f"{i + 1}일 {REGIONS[d['region']]}: " + " → ".join(s["name"] for s in d["stops"]) for i, d in enumerate(t["days"]))} for t in sorted(trips, key=lambda t: t["at"], reverse=True)[:500]], columns=["만든 때", "지역", "여행 날짜", "기간", "하루 예산(원)", "취향 순서", "휠체어·유모차", "코스"]), "관광_코스", "d2")
+                         "코스": " / ".join(f"{i + 1}일 {REGIONS[d['region']]}: " + " → ".join(s["name"] for s in d["stops"]) for i, d in enumerate(t["days"]))} for t in sorted(trips, key=lambda t: t["at"], reverse=True)[:500]], columns=["만든 때", "지역", "여행 날짜", "기간", "하루 예산(원)", "취향 순서", "휠체어·유모차", "코스"]))
     with st.expander("이동 구간 전체 보기"):
-        table(pd.DataFrame([{"출발": x, "도착": y, "횟수": v} for (x, y), v in Counter((x["name"], y["name"]) for x, y in pairs).most_common()], columns=["출발", "도착", "횟수"]), "이동_구간", "d3")
+        table(pd.DataFrame([{"출발": x, "도착": y, "횟수": v} for (x, y), v in Counter((x["name"], y["name"]) for x, y in pairs).most_common()], columns=["출발", "도착", "횟수"]))
     st.caption("이용자가 앱에서 만든 코스와 길 찾기 기록이에요. 실제로 다녀간 위치를 추적한 자료가 아니며, 이름, 연락처, 현재 위치는 모으지 않아요. 통계에 보태지 않기로 한 이용자는 빠져 있어요.")
     if st.button("나가기"):
         st.session_state.pop("admin", None)

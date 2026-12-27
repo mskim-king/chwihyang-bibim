@@ -54,7 +54,7 @@ test('무장애 정보: 등록된 곳만 표시하고 편의시설을 보여 준
   const { body } = await get('/api/spots?region=jeonju'); assert.equal(body.easyReady, true);
   assert.deepEqual(body.spots.filter((x) => x.easy).map((x) => x.id).sort(), ['111121', '111123']);
   const d = (await get('/api/easy?region=jeonju&id=111121')).body;
-  assert.deepEqual(d.facts, [['휠체어 대여', '대여가능(2대), 안내소'], ['장애인 화장실', '장애인 화장실 있음']]);
+  assert.deepEqual(d.facts, [['휠체어 대여', '대여가능(2대), 안내소'], ['장애인 화장실', '장애인 화장실 있음'], ['점자 안내물', '안내판 있음']]);
   assert.equal((await get('/api/easy?region=jeonju&id=111122')).body.found, false); assert.equal((await get('/api/easy?region=jeonju&id=x')).code, 400);
   process.env.MOCK_NO_EASY = '1'; // 활용신청 전에도 나머지는 그대로 나오고, 되풀이해 묻지 않는다.
   const g = (await get('/api/spots?region=gunsan')).body; assert.equal(g.source, 'live'); assert.equal(g.easyReady, false); assert.ok(g.spots.length);

@@ -38,7 +38,7 @@ export const mock = http.createServer((req, res) => {
   if (q.get('serviceKey') !== KEY) { res.writeHead(200); return res.end('<OpenAPI_ServiceResponse><cmmMsgHeader><returnReasonCode>30</returnReasonCode></cmmMsgHeader></OpenAPI_ServiceResponse>'); }
   if (p.includes('/KorWithService2/') && process.env.MOCK_NO_EASY) { res.writeHead(403); return res.end('Forbidden'); }
   if (p.endsWith('/KorWithService2/areaBasedList2')) return json(wrap(q.get('lDongSignguCd') === '111' ? [{ contentid: '111121' }, { contentid: '111123' }] : []));
-  if (p.endsWith('/detailWithTour2')) return json(wrap([{ contentid: q.get('contentId'), wheelchair: '대여가능(2대)<br>안내소_무장애 편의시설', restroom: '장애인 화장실 있음', elevator: '없음', parking: '' }]));
+  if (p.endsWith('/detailWithTour2')) return json(wrap([{ contentid: q.get('contentId'), wheelchair: '대여가능(2대)<br>안내소_무장애 편의시설', restroom: '장애인 화장실 있음', elevator: '없음', parking: '', brailepromotion: '안내판 있음_시각장애인 편의시설' }]));
   if (p.endsWith('/areaBasedList2')) return json(tour(q));
   if (p.endsWith('/searchStay2')) return json(wrap(q.get('lDongSignguCd') === '111' ? [{ contentid: '700', contenttypeid: '32', title: '한옥스테이 온', addr1: '전북특별자치도 전주시 완산구 은행로 1', mapx: '127.152', mapy: '35.816', tel: '063-7' }, { contentid: '701', contenttypeid: '32', title: '밥집 1호', addr1: '전북특별자치도 전주시 완산구 시험로 1', mapx: '127.151', mapy: '35.815', tel: '' }] : []));
   if (p.endsWith('/detailInfo2')) return json(wrap([{ roomtitle: '온돌', roomoffseasonminfee1: '70000', roomoffseasonminfee2: '90000' }, { roomtitle: '작은방', roomoffseasonminfee1: '50,000', roomoffseasonminfee2: '0' }]));

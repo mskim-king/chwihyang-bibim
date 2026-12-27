@@ -169,6 +169,19 @@ def send(url: str, key: str, row: dict) -> None:
         shared()["failed"] = f"오류 {e.code}" if isinstance(e, urllib.error.HTTPError) else "연결 실패"
 
 
+def from_file() -> list[dict]:
+    rows = []
+    try:
+        for line in FILE.read_text(encoding="utf-8").splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                continue
+    except OSError:
+        pass
+    return [r for r in rows if isinstance(r, dict)]
+
+
 def load() -> tuple[list[dict], str]:
     """기록과, 어디에서 읽었는지를 돌려준다."""
     url, key = store()
@@ -183,16 +196,7 @@ def load() -> tuple[list[dict], str]:
             return rows, "store"
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             pass
-    rows = []
-    try:
-        for line in FILE.read_text(encoding="utf-8").splitlines():
-            try:
-                rows.append(json.loads(line))
-            except ValueError:
-                continue
-    except OSError:
-        pass
-    return rows, "broken" if url else "file"
+    return from_file(), "broken" if url else "file"
 
 
 def dump(rows: list[dict]) -> bytes:
@@ -200,7 +204,13 @@ def dump(rows: list[dict]) -> bytes:
     return "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows).encode()
 
 
-def restore(data: bytes) -> tuple[int, int]:
+def left_behind(rows: list[dict]) -> list[dict]:
+    """외부 저장소를 쓰는데 앱 안의 파일에만 남은 기록 (연결하기 전 것이나 보내지 못한 것)"""
+    have = {json.dumps(r, ensure_ascii=False, sort_keys=True) for r in rows}
+    return [r for r in from_file() if json.dumps(r, ensure_ascii=False, sort_keys=True) not in have]
+
+
+def restore(data: bytes, to_file: bool = True) -> tuple[int, int]:
     """백업 파일을 되살린다. 이미 있는 기록은 건너뛴다. (되살린 수, 버린 수)"""
     have, fresh, bad = {json.dumps(r, ensure_ascii=False, sort_keys=True) for r in load()[0]}, [], 0
     for line in data.decode("utf-8", "replace").splitlines()[:100000]:
@@ -220,10 +230,11 @@ def restore(data: bytes) -> tuple[int, int]:
             have.add(mark)
             fresh.append(row)
     if fresh:
-        with shared()["lock"]:
-            FILE.parent.mkdir(parents=True, exist_ok=True)
-            with FILE.open("a", encoding="utf-8") as f:
-                f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in fresh)
+        if to_file:
+            with shared()["lock"]:
+                FILE.parent.mkdir(parents=True, exist_ok=True)
+                with FILE.open("a", encoding="utf-8") as f:
+                    f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in fresh)
         url, key = store()
         if url:
             for i in range(0, len(fresh), 500):

@@ -298,7 +298,7 @@ def show(ask=None) -> None:
             st.markdown(f"**{name}**  \n{why}  \n{todo}")
         st.caption(policy.NOTE if tips else f"코스 기록이 {policy.ENOUGH}개가 되면 나와요. 지금은 {n}개예요.")
     with care:
-        upkeep(ask, whole, sample)
+        upkeep(ask, whole, sample, source)
     st.caption("이용자가 앱에서 만든 코스와 길 찾기 기록이에요. 실제로 다녀간 위치를 추적한 자료가 아니며, 이름, 연락처, 현재 위치는 모으지 않아요. 통계에 보태지 않기로 한 이용자는 빠져 있어요.")
     if st.button("나가기"):
         st.session_state.pop("admin", None)
@@ -312,7 +312,7 @@ def real_day(v) -> bool:
         return False
 
 
-def upkeep(ask, rows: list[dict], sample: bool) -> None:
+def upkeep(ask, rows: list[dict], sample: bool, source: str) -> None:
     """오늘 자료 사용량, 연결 점검, 기록 백업"""
     st.markdown("**오늘 쓴 자료 횟수**")
     got = ask("/api/usage") if ask else {"ok": False}
@@ -336,10 +336,18 @@ def upkeep(ask, rows: list[dict], sample: bool) -> None:
         else:
             st.error("점검하지 못했어요. 잠시 뒤 다시 눌러 주세요.")
     st.markdown("**기록 백업과 되살리기**")
-    st.write("앱이 다시 켜지면 기록이 지워질 수 있어요. 가끔 백업 파일을 받아 두면, 지워진 뒤에 그 파일로 되살릴 수 있어요.")
+    st.write("기록을 외부 저장소에 보관하고 있어요. 무료 저장소는 자동 백업이 없으니 중요한 날에는 백업 파일도 받아 두세요." if source == "store" else "앱이 다시 켜지면 기록이 지워질 수 있어요. 가끔 백업 파일을 받아 두면, 지워진 뒤에 그 파일로 되살릴 수 있어요.")
     if sample:
         st.caption("예시 기록을 보는 동안에는 쓸 수 없어요.")
         return
+    if source == "store" and (old := visits.left_behind(rows)):
+        st.info(f"앱 안에만 남아 있는 기록이 {len(old):,}건 있어요. 외부 저장소로 옮겨 두세요.")
+        if st.button("외부 저장소로 옮기기"):
+            try:
+                st.session_state["restored"] = f"{visits.restore(visits.dump(old), False)[0]:,}건을 외부 저장소로 옮겼어요."
+            except (OSError, ValueError):
+                st.session_state["restored"] = "외부 저장소에 적지 못했어요. 잠시 뒤 다시 해 주세요."
+            st.rerun()
     st.download_button(f"백업 파일 받기 ({len(rows):,}건)", visits.dump(rows), f"취향비빔_기록백업_{datetime.now(KST):%Y%m%d_%H%M}.jsonl", "application/x-ndjson", disabled=not rows, on_click="ignore")
     file = st.file_uploader("백업 파일로 되살리기", type=["jsonl"], max_upload_size=20)
     if file and st.button("되살리기"):

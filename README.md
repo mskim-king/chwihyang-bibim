@@ -83,7 +83,7 @@ Node.js 18.17 이상이 필요합니다. 따로 설치할 패키지는 없습니
 - 관리자 화면(`?admin=1`)은 한눈에 보기, 관광 동선, 교통, 코스 목록, 정책 참고, 운영으로 나뉩니다.
 - 교통에서는 어디에서 오는지, 무엇을 타고 몇 시에 도착하려는지, 시내버스가 한 번에 가지 않는 구간을 봅니다. 자료를 다 받지 못한 때는 '버스 없음'으로 세지 않습니다.
 - 출발지는 이용자가 직접 고른 도시만 셉니다. 정확한 위치는 받지 않습니다.
-- 운영에서는 오늘 쓴 자료 횟수, 연결 점검, 기록 백업과 되살리기를 합니다. 외부 저장소가 없으면 백업 파일을 가끔 받아 두세요.
+- 운영에서는 오늘 쓴 자료 횟수, 연결 점검, 기록 백업과 되살리기를 합니다. 외부 저장소가 없으면 백업 파일을 가끔 받아 두세요. 외부 저장소를 나중에 연결했다면 같은 곳의 **외부 저장소로 옮기기**로 예전 기록을 옮깁니다.
 - 연결 점검은 누구나 열 수 있어 결과를 10분 동안 다시 씁니다.
 
 ## 휠체어·유모차 안내
@@ -102,6 +102,7 @@ Node.js 18.17 이상이 필요합니다. 따로 설치할 패키지는 없습니
 create table visits (id bigint generated always as identity primary key, at timestamptz default now(), data jsonb not null);
 alter table visits enable row level security;
 grant select, insert on visits to service_role;
+notify pgrst, 'reload schema';
 ```
 
 ## Streamlit Community Cloud에 올리기

@@ -22,3 +22,7 @@ test('가맹점도 같은 주소에서 이름이 이어지면 찾는다', () => 
   const rows = [{ name: '맛동미륵산순두부', addr: '미륵사지로 397' }];
   assert.ok(matchShop({ name: '맛동순두부', addr: '익산시 금마면 미륵사지로 397' }, rows)); assert.equal(matchShop({ name: '원조집', addr: '익산시 미륵사지로 397' }, rows), null);
 });
+test('이름 끝 글자만 우연히 겹치는 다른 매장은 남긴다', () => {
+  const out = dedupe([p('1', '이마트 남원점', '충정로 1', 'shop'), p('2', '롯데하이마트 남원점', '충정로 3', 'shop')], 'namwon');
+  assert.equal(out.length, 2);
+});

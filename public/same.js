@@ -49,7 +49,7 @@ export function dedupe(spots, region, log = []) {
   }
   const malls = spots.filter((s) => s.cat === 'shop' && MALL.test(s.name));
   for (const s of spots) {
-    const host = s.cat === 'shop' && malls.find((m) => m.id !== s.id && flat(s.name).length > flat(m.name).length && flat(s.name).endsWith(flat(m.name)) && distanceKm(m, s) < 0.15);
+    const host = s.cat === 'shop' && malls.find((m) => m.id !== s.id && s.name.trim().endsWith(` ${m.name.trim()}`) && distanceKm(m, s) < 0.15);
     if (host) { drop.add(s.id); log.push([s.name, host.name]); }
   }
   const out = [];

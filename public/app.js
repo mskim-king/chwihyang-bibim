@@ -40,7 +40,8 @@ const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart
 
 // ---------- 상태 ----------
 // 타고 온 차가 있으면 첫날은 도착한 뒤부터 시간표를 짠다.
-const started = () => (st.start && st.start.region === st.region ? st.start : null);
+// 여행 날짜나 지역을 바꾸면 예전에 고른 차는 쓰지 않는다.
+const started = () => (st.start && st.start.region === st.region && st.start.date === st.date ? st.start : null);
 const clock = (day) => { const s = started(); return retime(day, s?.at && day === st.plan?.[0] ? { place: s, at: Number(s.at.slice(0, 2)) * 60 + Number(s.at.slice(3)) + 15 } : undefined); };
 const fresh = () => ({ step: 'region', region: 'jeonju', stay: 2, near: 'iksan', date: localDate(new Date(Date.now() + 86400000)), budget: 50000, like: ['eat', 'shop'], day: 0, plan: null, want: [], easy: false });
 let st = fresh();
@@ -235,6 +236,8 @@ function logTrip() {
   track('trip', { trip: st.trip, region: st.region, near: st.stay === 3 ? st.near : null, stay: st.stay, date: st.date, budget: st.budget, like: st.like, easy: Boolean(st.easy),
     days: st.plan.map((day, d) => ({ region: regionOfDay(d), stops: day.map((x) => ({ name: publicName(x.spot), cat: x.cat, lat: x.spot.custom && !x.spot.desk ? null : x.spot.lat, lng: x.spot.custom && !x.spot.desk ? null : x.spot.lng })) })) });
 }
+// 버스가 없는 구간은 교통 정책에 쓰인다. 자료를 다 받지 못한 때는 없다고 세지 않는다.
+const logBus = (region, from, to, r) => (r.buses.length || r.sure) && track('bus', { region, from: publicName(from), to: publicName(to), found: r.buses.length > 0 });
 const logMove = (from, to, mode) => st.trip && track('move', { trip: st.trip, region: regionOfDay(st.day), from: publicName(from), to: publicName(to), mode });
 function alertBox(text) { openSheet('잠깐만요', h('p', {}, text)); }
 
@@ -286,7 +289,7 @@ function regionView() {
     config.hasAi && h('button', { class: 'go dark', onclick: () => goStep('ask') }, '말로 부탁하기 (AI)'),
     h('div', { class: 'end' }, h('button', { class: 'go line', onclick: () => openAll('want') }, mine ? `고른 곳 ${mine}곳` : '가고 싶은 곳 고르기'), h('button', { class: 'go', onclick: () => { track('use', { region: st.region, what: 'start' }); goStep('days'); } }, '여행하기')),
     h('button', { class: 'small', onclick: () => openThrift() }, `${r.name} 할인 정보 미리 보기`),
-    h('p', { class: 'src' }, tracking() ? '더 나은 관광 정책을 위해 고른 지역, 코스, 이동 방법을 이름과 위치 없이 모아요. ' : '이용 통계에 보태지 않고 있어요. ', h('button', { onclick: () => { setTracking(!tracking()); draw(); } }, tracking() ? '보태지 않기' : '다시 보태기')),
+    h('p', { class: 'src' }, tracking() ? '더 나은 관광 정책을 위해 고른 지역, 코스, 출발 도시, 이동 방법을 이름과 위치 없이 모아요. ' : '이용 통계에 보태지 않고 있어요. ', h('button', { onclick: () => { setTracking(!tracking()); draw(); } }, tracking() ? '보태지 않기' : '다시 보태기')),
     h('p', { class: 'src' }, h('button', { onclick: () => { location.hash = 'check'; } }, '공공데이터 연결 점검')))];
 }
 
@@ -298,7 +301,7 @@ function daysView() {
     h('h2', {}, '머무는 기간'),
     h('div', { class: 'g3' }, STAY.map((name, i) => h('button', { class: 'pick tall', 'data-s': i, 'aria-pressed': String(st.stay === i + 1), onclick: () => set({ stay: i + 1, plan: null, day: 0 }, `[data-s="${i}"]`) },
       s('svg', { width: 44, height: 44, viewBox: '0 0 44 44', 'aria-hidden': 'true' }, s('circle', { cx: 22, cy: 22, r: 19, fill: '#FFC531' }), MOON[i] && s('path', { d: MOON[i], fill: '#1D2A44' })), name))),
-    h('label', { class: 'field' }, '출발하는 날', h('input', { type: 'date', value: st.date, onchange: (e) => { if (e.target.value) { st.date = e.target.value; save(); } } })),
+    h('label', { class: 'field' }, '출발하는 날', h('input', { type: 'date', value: st.date, onchange: (e) => { if (!e.target.value) return; const had = started(); st.date = e.target.value; if (st.plan?.[0]) clock(st.plan[0]); save(); if (had && !started()) say('날짜가 바뀌어 골라 둔 기차나 버스를 뺐어요. 다시 골라 주세요'); } })),
     h('h2', {}, '한 사람이 하루에 쓸 돈'),
     h('div', { class: 'g3' }, BUDGETS.map((v) => h('button', { class: 'pick', 'data-b': v, 'aria-pressed': String(v === st.budget), onclick: () => set({ budget: v }, `[data-b="${v}"]`) }, `${v / 10000}만 원`))),
     h('label', { class: 'field' }, '직접 입력', h('span', { class: 'money' }, h('input', { type: 'text', inputmode: 'numeric', maxlength: 3, 'aria-label': '하루 예산, 만 원 단위', placeholder: '예: 25', value: BUDGETS.includes(st.budget) ? '' : st.budget / 10000, onchange: (e) => { const n = Math.min(200, Math.floor(Number(e.target.value.replace(/\D/g, '')))); if (n >= 1) set({ budget: n * 10000 }); else draw(); } }), '만 원')),
@@ -430,30 +433,38 @@ function move(i, by) {
 // ---------- 기차와 버스로 오가기 ----------
 const KIND = { train: '기차', exp: '고속버스', sub: '시외버스' };
 const span = (m) => (m ? minText(m) : '');
+const plusMin = (t, n) => { const m = Math.min(1439, Number(t.slice(0, 2)) * 60 + Number(t.slice(3)) + n); return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
 function openAccess() { track('use', { region: st.region, what: 'access' }); ui.accessBack = st.step === 'access' ? 'days' : st.step; ui.back = false; goStep('access'); }
 const rideBy = {};
 function askRides(region, from, date, back) {
   const id = [region, from, date, back].join();
-  if (!rideBy[id]) { rideBy[id] = { wait: true }; call(`/api/arrive?region=${region}&from=${from}&date=${date}${back ? '&back=1' : ''}`).then((x) => { rideBy[id] = x; }, (e) => { rideBy[id] = { error: e.message }; setTimeout(() => { delete rideBy[id]; }, 5000); }).then(() => { if (st.step === 'access') draw(); }); }
+  if (!rideBy[id]) { rideBy[id] = { wait: true }; call(`/api/arrive?region=${region}&from=${from}&date=${date}${back ? '&back=1' : ''}`).then((x) => { rideBy[id] = x; if (x.ready && !back && x.direct.every((g) => g.ready)) track('reach', { region, from, direct: x.direct.some((g) => g.trips.length || g.other) }); }, (e) => { rideBy[id] = { error: e.message }; setTimeout(() => { delete rideBy[id]; }, 5000); }).then(() => { if (st.step === 'access') draw(); }); }
   return rideBy[id];
 }
 function accessView() {
-  const back = Boolean(ui.back), d = back ? st.stay - 1 : 0, region = regionOfDay(d), r = REGIONS[region], date = dateOfDay(d), from = st.from || 'seoul', x = askRides(region, from, date, back), home = ORIGINS[from].name;
+  const back = Boolean(ui.back), d = back ? st.stay - 1 : 0, region = regionOfDay(d), r = REGIONS[region], date = dateOfDay(d), from = ORIGINS[st.from] ? st.from : null;
+  const quit = () => goStep(ui.accessBack && ui.accessBack !== 'access' ? ui.accessBack : 'days');
+  // 출발지를 미리 정해 두지 않는다. 서울로 넘겨짚으면 안내도 통계도 틀어진다.
+  if (!from) return [top(`${r.name} 가는 방법`, quit), h('main', { class: 'body' }, h('h2', {}, '어디에서 오세요?'), h('div', { class: 'two' }, Object.entries(ORIGINS).map(([k, o]) => press(false, o.name, () => { st.from = k; save(); draw(); }))), h('p', { class: 'soft' }, '고른 곳에서 오는 기차와 버스 시간표를 찾아 드려요.'))];
+  const x = askRides(region, from, date, back), home = ORIGINS[from].name;
+  const last = back ? st.plan?.[d]?.at(-1) : null, over = last?.time ? plusMin(last.time, 90) : '', nowAt = date === localDate(new Date()) ? new Date().toTimeString().slice(0, 5) : '';
   // 가는 날은 오전에 도착하는 차, 오는 날은 오후에 떠나는 차를 먼저 보여 준다.
-  const good = (t) => (back ? t.dep >= '15:00' && t.dep <= '20:30' : t.dep >= '06:00' && (t.arr || t.dep) <= '12:30');
+  const good = (t) => (back ? t.dep >= (over || '15:00') : t.dep >= '06:00' && (t.arr || t.dep) <= '12:30');
+  const ahead = (l) => (nowAt ? l.filter((t) => t.dep > nowAt) : l); // 오늘 떠나면 이미 떠난 차는 뺀다.
   const ride = (g, t, link) => h('div', { class: 'trip' }, h('b', {}, `${t.dep} → ${t.arr || '도착 시각 없음'}`), !link && !back && t.arr ? h('button', { class: 'small', 'aria-pressed': String(started()?.at === t.arr && started()?.name === g.name), onclick: () => pick(g, t) }, '이 차로 가기') : h('span', {}),
     h('span', {}, [`${t.from || ''}${t.to ? ` → ${t.to}` : ''}`, [t.name, t.no].filter(Boolean).join(' '), span(t.min), t.fare ? won(t.fare) : ''].filter(Boolean).join(', ')));
   const block = (g, link) => {
-    const key = `${g.kind}${g.name}${link ? 'l' : ''}${back}`, first = g.trips.filter(good), rest = g.trips.length - first.slice(0, 4).length, open = ui.rides?.[key];
-    const list = open ? g.trips : first.length ? first.slice(0, 4) : g.trips.slice(0, 4);
+    const key = `${g.kind}${g.name}${link ? 'l' : ''}${back}`, trips = ahead(g.trips), first = trips.filter(good), shown = first.length ? first.slice(0, 4) : back ? trips.slice(-4) : trips.slice(0, 4), rest = trips.length - shown.length, open = ui.rides?.[key];
+    const list = open ? trips : shown;
     return h('section', { class: 'facts' }, h('h3', {}, `${KIND[g.kind]} ${link && g.gate ? (back ? `${g.name} → ${g.gate}` : `${g.gate} → ${g.name}`) : g.name}`),
-      !g.ready ? h('p', { class: 'soft' }, `시간표를 받지 못했어요. ${g.note}`) : !g.trips.length ? h('p', { class: 'soft' }, g.other ? `버스는 다니지만 공공자료에 반대 방향(하루 ${g.other}편) 시간만 있어요. 이 방향 시간은 버스타고나 터미널에서 확인하세요.` : '바로 가는 편을 찾지 못했어요.') : [g.day !== date && h('p', { class: 'note warn' }, `${date} 시간표는 아직 나오지 않아 오늘(${g.day}) 시간표를 보여 드려요. 떠나기 전에 다시 확인하세요.`), list.map((t) => ride(g, t, link)), rest > 0 && !open && h('button', { class: 'small', onclick: () => { ui.rides = { ...ui.rides, [key]: true }; draw(); } }, `하루 ${g.trips.length}편 모두 보기`)]);
+      !g.ready ? h('p', { class: 'soft' }, `시간표를 받지 못했어요. ${g.note}`) : !g.trips.length ? h('p', { class: 'soft' }, g.other ? `버스는 다니지만 공공자료에 반대 방향(하루 ${g.other}편) 시간만 있어요. 이 방향 시간은 버스타고나 터미널에서 확인하세요.` : '바로 가는 편을 찾지 못했어요.') : !trips.length ? h('p', { class: 'soft' }, `오늘은 남은 편이 없어요(하루 ${g.trips.length}편).`) : [g.day !== date && h('p', { class: 'note warn' }, `${date} 시간표는 아직 나오지 않아 오늘(${g.day}) 시간표를 보여 드려요. 떠나기 전에 다시 확인하세요.`), list.map((t) => ride(g, t, link)), rest > 0 && !open && h('button', { class: 'small', onclick: () => { ui.rides = { ...ui.rides, [key]: true }; draw(); } }, nowAt ? `남은 ${trips.length}편 모두 보기` : `하루 ${g.trips.length}편 모두 보기`)]);
   };
   const some = (l) => l.filter((g) => g.trips.length || g.other || !g.ready), direct = x.direct ? some(x.direct) : [];
-  return [top(back ? '집으로 돌아가기' : `${r.name} 가는 방법`, () => goStep(ui.accessBack && ui.accessBack !== 'access' ? ui.accessBack : 'days')), h('main', { class: 'body' },
+  return [top(back ? '집으로 돌아가기' : `${r.name} 가는 방법`, quit), h('main', { class: 'body' },
     h('div', { class: 'mode' }, press(!back, '가는 길', () => { ui.back = false; draw(); }, 'small'), press(back, '오는 길', () => { ui.back = true; draw(); }, 'small')),
     h('label', { class: 'field' }, back ? '도착하는 곳' : '출발하는 곳', h('select', { onchange: (e) => { st.from = e.target.value; save(); draw(); } }, Object.entries(ORIGINS).map(([k, o]) => h('option', { value: k, selected: k === from }, o.name)))),
     h('p', { class: 'soft' }, `${date}, ${back ? `${r.name}에서 ${home}까지` : `${home}에서 ${r.name}까지`}`),
+    back && over && !x.wait && x.ready && h('p', { class: `note${[...x.direct, ...x.via.flatMap((v) => [...v.link, ...v.main])].some((g) => ahead(g.trips).some(good)) ? '' : ' warn'}` }, [...x.direct, ...x.via.flatMap((v) => [...v.link, ...v.main])].some((g) => ahead(g.trips).some(good)) ? `마지막 일정이 ${last.time}에 시작해요. ${over} 뒤에 떠나는 차를 먼저 보여 드려요.` : `마지막 일정(${last.time}) 뒤에 떠나는 차를 찾지 못했어요. 마지막 날 일정을 줄이거나 하루 더 묵어 보세요.`),
     x.wait ? bowl('기차와 버스 시간표를 찾는 중', true) : x.error ? h('p', { class: 'note warn', role: 'status' }, x.error) : [
       !x.ready && [h('p', { class: 'note warn' }, '시간표를 아직 받지 못해 내리는 곳만 알려 드려요. 시간은 코레일톡(기차), 고속버스 티머니, 버스타고(시외버스)에서 확인해 주세요.'), h('h3', {}, back ? '타는 곳' : '내리는 곳'), h('div', { class: 'facts' }, GATES[region].map((g) => h('div', { class: 'trip' }, h('b', {}, g.name), h('span', {}, KIND[g.kind])))),
         (VIA[region] || []).length > 0 && h('p', {}, `바로 가는 편이 없으면 ${VIA[region].map((c) => REGIONS[c].name).join('이나 ')}에서 갈아타세요.`)],
@@ -465,7 +476,8 @@ function accessView() {
     h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => goStep(st.plan ? 'plan' : 'days') }, st.plan ? '코스로 돌아가기' : '날짜와 예산 고르기')))];
 }
 function pick(g, t) {
-  st.start = { region: st.region, name: g.name, lat: g.lat, lng: g.lng, at: t.arr, ride: [t.from, KIND[g.kind], t.name, t.no].filter(Boolean).join(' '), hub: true, spot: undefined };
+  track('ride', { region: st.region, from: st.from, kind: g.kind, hour: Number(t.arr.slice(0, 2)) });
+  st.start = { region: st.region, date: st.date, name: g.name, lat: g.lat, lng: g.lng, at: t.arr, ride: [t.from, KIND[g.kind], t.name, t.no].filter(Boolean).join(' '), hub: true, spot: undefined };
   if (st.plan?.[0]) clock(st.plan[0]);
   ui.leg = 0; ui.mode = null; ui.lastMile = null; save(); draw(); say(`${g.name}에 ${t.arr}에 도착하는 차로 정했어요`);
 }
@@ -478,18 +490,20 @@ function arrivedBox() {
   if (!got) {
     const now = ui.lastMile = { id }, done = () => { if (st.step === 'access' && ui.lastMile === now) draw(); };
     call(`/api/route?from=${at(s)}&to=${at(first)}&mode=car`).then((x) => { now.car = x; }, () => { now.car = false; }).then(done);
-    call(`/api/bus?from=${at(s)}&to=${at(first)}`).then((x) => { now.bus = x.buses; }, () => { now.bus = false; }).then(done);
+    call(`/api/bus?from=${at(s)}&to=${at(first)}`).then((x) => { now.bus = x.buses; logBus(st.region, s, first, x); }, () => { now.bus = false; }).then(done);
   }
   const g = got || {}, km = distanceKm(s, first);
   box.append(h('b', {}, `${s.name}에서 ${first.name}까지`), ...[km < 1.2 && h('span', {}, `걸어서 약 ${minText(estimate(s, first, 'walk').min)}`),
     g.car === undefined ? bowl('택시로 가는 길을 찾는 중') : g.car && h('span', {}, `택시 약 ${minText(Math.max(1, Math.round(g.car.sec / 60)))}, ${kmText(g.car.m / 1000)}${g.car.taxi ? `, 약 ${won(g.car.taxi)}` : ''}`),
-    g.bus === undefined ? bowl('시내버스를 찾는 중') : g.bus && g.bus.length ? h('span', {}, `시내버스 ${g.bus.map((b) => `${b.no}번`).join(', ')}. ${g.bus[0].on}에서 타고 ${g.bus[0].count}정거장 뒤 ${g.bus[0].off}에서 내려요`) : h('span', {}, '한 번에 가는 시내버스를 찾지 못했어요.')].filter(Boolean),
+    g.bus === undefined ? bowl('시내버스를 찾는 중') : g.bus && g.bus.length ? h('span', {}, `시내버스 ${g.bus.map((b) => `${b.no}번`).join(', ')}. ${g.bus[0].on}에서 타고 ${g.bus[0].count}정거장 뒤 ${g.bus[0].off}에서 내려요`) : g.bus && h('span', {}, '한 번에 가는 시내버스를 찾지 못했어요.')].filter(Boolean),
     h('button', { class: 'small', onclick: () => { st.day = 0; ui.here = null; ui.leg = 0; ui.mode = g.bus?.length ? 'bus' : 'car'; ui.focus = true; goStep('map'); } }, '지도에서 이 길 보기'));
   return box;
 }
 function cameRow() {
   const s = st.day === 0 && started(); if (!s) return null;
-  return h('div', { class: 'came' }, h('span', {}, h('b', {}, `${s.at} ${s.name} 도착`), h('br'), s.ride), h('div', { class: 'row' }, h('button', { class: 'small', onclick: openAccess }, '바꾸기'), h('button', { class: 'small', onclick: () => { st.start = null; ui.leg = 0; ui.mode = null; if (st.plan[0]) clock(st.plan[0]); save(); draw(); } }, '빼기')));
+  const day = st.plan[0], late = day.filter((x) => !x.spot.desk && x.time >= '21:00');
+  const cut = late.length > 0 && h('div', { class: 'note warn' }, h('span', {}, `도착이 늦어 ${late.length}곳은 밤 9시가 넘어요.`), h('button', { class: 'small', onclick: () => { st.plan[0] = day.filter((x) => !late.includes(x)); clock(st.plan[0]); ui.leg = 0; save(); draw(); loadBenefits(); say(`늦은 ${late.length}곳을 뺐어요`); } }, '늦은 곳 빼기'));
+  return [h('div', { class: 'came' }, h('span', {}, h('b', {}, `${s.at} ${s.name} 도착`), h('br'), s.ride), h('div', { class: 'row' }, h('button', { class: 'small', onclick: openAccess }, '바꾸기'), h('button', { class: 'small', onclick: () => { st.start = null; ui.leg = 0; ui.mode = null; if (st.plan[0]) clock(st.plan[0]); save(); draw(); } }, '빼기'))), cut];
 }
 
 // ---------- 코스 보내기 ----------
@@ -933,9 +947,10 @@ async function legPanel(panel, { from, to }, mode) {
   try {
     if (mode === 'bus') {
       const r = await call(`/api/bus?from=${from.lat.toFixed(6)},${from.lng.toFixed(6)}&to=${to.lat.toFixed(6)},${to.lng.toFixed(6)}`);
+      logBus(regionOfDay(st.day), from, to, r);
       if (stale()) return;
       showPins(r.buses.slice(0, 1).flatMap((b) => [{ ...b.onAt, label: '타는 곳', name: b.on, sub: `${b.no}번 타는 곳` }, { ...b.offAt, label: '내리는 곳', name: b.off, sub: `${b.no}번 내리는 곳` }]));
-      return put(r.buses.length ? r.buses.map((b) => h('div', {}, h('b', {}, `${b.no}번`), b.wait ? `, ${b.wait}분 뒤 도착 예정` : '', h('br'), `${b.on}(걸어서 ${b.onM}m)에서 타고 ${b.count}정거장 뒤 ${b.off}에서 내려요`)) : h('p', {}, '한 번에 가는 버스를 찾지 못했어요. 택시나 자가용도 살펴보세요.'), h('p', { class: 'src' }, '버스 자료: 국토교통부 TAGO'));
+      return put(r.buses.length ? r.buses.map((b) => h('div', {}, h('b', {}, `${b.no}번`), b.wait ? `, ${b.wait}분 뒤 도착 예정` : '', h('br'), `${b.on}(걸어서 ${b.onM}m)에서 타고 ${b.count}정거장 뒤 ${b.off}에서 내려요`)) : h('p', {}, r.sure ? '한 번에 가는 버스를 찾지 못했어요. 택시나 자가용도 살펴보세요.' : '버스 자료를 다 받지 못했어요. 잠시 뒤 다시 찾아 주세요.'), h('p', { class: 'src' }, '버스 자료: 국토교통부 TAGO'));
     }
     if (mode === 'car') {
       const r = await call(`/api/parking?at=${to.lat.toFixed(6)},${to.lng.toFixed(6)}`);
@@ -1087,8 +1102,8 @@ function checkView() {
   const list = h('ul', { class: 'list' }, h('li', {}, bowl('공공데이터에 하나씩 물어보고 있어요')));
   const run = async () => {
     try {
-      const { items, kakao, search, blog } = await call('/api/check'), n = (v) => v.toLocaleString('ko-KR');
-      list.replaceChildren(...items.map((x) => h('li', {}, h('b', {}, `${x.ok ? '연결됨' : x.optional ? '연결 안 됨 (없어도 됨)' : '연결 안 됨'}: ${x.name}`), h('br'), x.detail, h('br'), `오늘 ${n(x.used)} / ${n(x.limit)}번 사용`, x.needsData && [h('br'), x.saved ? `받아 둔 자료: ${x.saved} 기준` : x.ok ? '자료를 받는 중이에요. 몇 분 뒤 다시 점검해 주세요' : '받아 둔 자료가 없어요'])),
+      const { at, items, kakao, search, blog } = await call('/api/check'), n = (v) => v.toLocaleString('ko-KR');
+      list.replaceChildren(h('li', {}, `${new Date(at).toTimeString().slice(0, 5)}에 확인한 결과예요. 하루 사용량을 아끼려고 10분에 한 번만 새로 확인해요.`), ...items.map((x) => h('li', {}, h('b', {}, `${x.ok ? '연결됨' : x.optional ? '연결 안 됨 (없어도 됨)' : '연결 안 됨'}: ${x.name}`), h('br'), x.detail, h('br'), `오늘 ${n(x.used)} / ${n(x.limit)}번 사용`, x.needsData && [h('br'), x.saved ? `받아 둔 자료: ${x.saved} 기준` : x.ok ? '자료를 받는 중이에요. 몇 분 뒤 다시 점검해 주세요' : '받아 둔 자료가 없어요'])),
         h('li', {}, h('b', {}, '카카오 장소 검색'), h('br'), `오늘 ${n(search.day)} / ${n(search.dayLimit)}번, 이번 달 ${n(search.month)} / ${n(search.monthLimit)}번 사용`),
         h('li', {}, h('b', {}, '블로그 후기 검색'), h('br'), `오늘 ${n(blog.day)} / ${n(blog.dayLimit)}번 사용`),
         h('li', {}, h('b', {}, '카카오 실제 지도'), h('br'), `오늘 ${n(kakao.day)} / ${n(kakao.dayLimit)}번, 이번 달 ${n(kakao.month)} / ${n(kakao.monthLimit)}번 사용`));

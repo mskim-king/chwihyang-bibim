@@ -22,6 +22,8 @@ REGIONS = dict(re.findall(r"^  (\w+): \{\n    name: '([^']+)'", (ROOT / "public"
 CATS = {"eat": "먹기", "see": "구경하기", "act": "체험하기", "shop": "장보기", "rest": "쉬어 가기"}
 MODES = {"walk": "도보", "bus": "버스", "car": "자가용", "rental": "렌터카", "bike": "자전거"}
 USES = {"start": "여행 시작", "food": "맛집 찾기", "hotel": "알뜰 숙소", "thrift": "할인 정보", "ease": "휠체어·유모차 안내", "ai": "AI에게 부탁", "group": "일행 취향 맞추기", "share": "코스 보내기", "english": "영어로 보기", "access": "기차·버스로 오가기"}
+ORIGINS = dict(re.findall(r"^  (\w+): \{ name: '([^']+)', train", (ROOT / "public" / "access.js").read_text(encoding="utf-8"), re.M))
+RIDES = {"train": "기차", "exp": "고속버스", "sub": "시외버스"}
 PER_VISIT, PER_DAY, MAX_BYTES = 300, 20000, 20_000_000
 
 
@@ -51,6 +53,14 @@ def clean(raw) -> dict | None:
     kind, out = x.get("type"), {"type": x.get("type"), "region": x["region"]}
     if kind == "use":
         return {**out, "what": x["what"]} if x.get("what") in USES else None
+    if kind == "reach":  # 어디에서 오려고 했고, 바로 가는 편이 있었는지
+        return {**out, "from": x["from"], "direct": x["direct"]} if x.get("from") in ORIGINS and isinstance(x.get("direct"), bool) else None
+    if kind == "ride":  # 고른 기차나 버스와 도착 시각대
+        hour = x.get("hour")
+        return {**out, "from": x["from"], "kind": x["kind"], "hour": hour} if x.get("from") in ORIGINS and x.get("kind") in RIDES and isinstance(hour, int) and not isinstance(hour, bool) and 0 <= hour < 24 else None
+    if kind == "bus":  # 두 곳 사이에 한 번에 가는 시내버스가 있었는지
+        a, b = word(x.get("from")), word(x.get("to"))
+        return {**out, "from": a, "to": b, "found": x["found"]} if a and b and isinstance(x.get("found"), bool) else None
     trip = x.get("trip")
     if not isinstance(trip, str) or not re.fullmatch(r"[a-z0-9]{4,12}", trip):
         return None
@@ -152,3 +162,39 @@ def load() -> tuple[list[dict], str]:
     except OSError:
         pass
     return rows, "broken" if url else "file"
+
+
+def dump(rows: list[dict]) -> bytes:
+    """되살릴 수 있는 백업 파일. 한 줄에 기록 하나."""
+    return "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in rows).encode()
+
+
+def restore(data: bytes) -> tuple[int, int]:
+    """백업 파일을 되살린다. 이미 있는 기록은 건너뛴다. (되살린 수, 버린 수)"""
+    have, fresh, bad = {json.dumps(r, ensure_ascii=False, sort_keys=True) for r in load()[0]}, [], 0
+    for line in data.decode("utf-8", "replace").splitlines()[:100000]:
+        try:
+            raw = json.loads(line)
+            at = datetime.fromisoformat(raw["at"]).astimezone(KST)
+            row = clean(line)
+        except (ValueError, KeyError, TypeError):
+            bad += 1
+            continue
+        if not row or at > datetime.now(KST) + timedelta(minutes=5):
+            bad += 1
+            continue
+        row["at"] = at.isoformat(timespec="seconds")
+        mark = json.dumps(row, ensure_ascii=False, sort_keys=True)
+        if mark not in have:
+            have.add(mark)
+            fresh.append(row)
+    if fresh:
+        with shared()["lock"]:
+            FILE.parent.mkdir(parents=True, exist_ok=True)
+            with FILE.open("a", encoding="utf-8") as f:
+                f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in fresh)
+        url, key = store()
+        if url:
+            for i in range(0, len(fresh), 500):
+                ask_store(url, key, "", [{"data": r} for r in fresh[i:i + 500]])
+    return len(fresh), bad

@@ -33,18 +33,17 @@ LIVE = ("onnuri", "local", "parking", "rental")
 PATH = re.compile(r"/api/[a-z-]{1,30}(\?[\w=&.,%-]{0,200})?")
 
 st.set_page_config(page_title="취향비빔", page_icon="🥣", layout="wide")
-if "admin" in st.query_params:  # 주소 뒤에 ?admin=1 을 붙이면 관리자 화면
-    admin.show()
-    st.stop()
-st.markdown(
-    """<style>
-    header[data-testid="stHeader"], footer { display: none; }
-    [data-testid="stMainBlockContainer"], .block-container { padding: 0 !important; max-width: none !important; }
-    [data-testid="stVerticalBlock"] { gap: 0 !important; }
-    iframe[title*="bibim"] { display: block; width: 100%; height: 100dvh !important; border: 0; }
-    </style>""",
-    unsafe_allow_html=True,
-)
+ADMIN = "admin" in st.query_params  # 주소 뒤에 ?admin=1 을 붙이면 관리자 화면
+if not ADMIN:
+    st.markdown(
+        """<style>
+        header[data-testid="stHeader"], footer { display: none; }
+        [data-testid="stMainBlockContainer"], .block-container { padding: 0 !important; max-width: none !important; }
+        [data-testid="stVerticalBlock"] { gap: 0 !important; }
+        iframe[title*="bibim"] { display: block; width: 100%; height: 100dvh !important; border: 0; }
+        </style>""",
+        unsafe_allow_html=True,
+    )
 
 
 def node_env() -> dict:
@@ -133,6 +132,10 @@ def ask(base: str, request: dict) -> dict:
     except (OSError, ValueError):
         return {"ok": False, "body": {"error": "서버가 답하지 않았어요. 잠시 뒤 다시 해 주세요"}}
 
+
+if ADMIN:
+    admin.show(lambda path: ask(start_server(settings_mark()), {"path": path, "method": "GET"}))
+    st.stop()
 
 # 화면 파일이 바뀌면 주소도 바뀌게 해서, 휴대폰이 저장해 둔 예전 파일을 쓰지 않게 한다.
 version = hashlib.sha256(b"".join(f.read_bytes() for f in sorted((ROOT / "public").glob("*")) if f.is_file())).hexdigest()[:10]

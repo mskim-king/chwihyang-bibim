@@ -17,7 +17,7 @@ import { easyIds, easyDetail } from './lib/easy.mjs';
 import { reviewsOf, restKey } from './lib/review.mjs';
 import { benefitsFor } from './lib/benefit.mjs';
 import { directBuses, nearby } from './lib/transport.mjs';
-import { runChecks } from './lib/check.mjs';
+import { runChecks, usageList } from './lib/check.mjs';
 import { serviceKey } from './lib/datago.mjs';
 import { take, usageOf } from './lib/usage.mjs';
 import { REGIONS, CATS } from './public/regions.js';
@@ -136,9 +136,11 @@ const api = {
   },
   'GET /api/parking': async (q) => nearby('parking', point(q.get('at'))),
   'GET /api/rental': async (q) => nearby('rental', point(q.get('at'))),
+  // 오늘 쓴 횟수만 본다. 제공 기관에 묻지 않는다.
+  'GET /api/usage': async () => ({ items: usageList() }),
   'GET /api/check': async () => {
-    // 새로고침을 여러 번 눌러도 호출 한도를 쓰지 않게 30초 동안 같은 결과를 준다.
-    if (!lastCheck || Date.now() - lastCheck.at > 30000) lastCheck = { at: Date.now(), run: runChecks() };
+    // 누구나 열 수 있어, 새로고침으로 하루 한도(특히 AI)를 다 쓰지 않게 10분 동안 같은 결과를 준다.
+    if (!lastCheck || Date.now() - lastCheck.at > 600000) lastCheck = { at: Date.now(), run: runChecks() };
     return { at: lastCheck.at, items: await lastCheck.run, kakao: usageOf('kakaoMap'), search: usageOf('kakaoSearch'), blog: usageOf('kakaoBlog'), car: usageOf('kakaoCar'), walk: usageOf('kakaoWalk') };
   },
 };

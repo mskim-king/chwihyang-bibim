@@ -67,7 +67,8 @@ test('구경하며 걷기: 가까운 곳만, 가는 순서대로, 겹치지 않�
   const list = [spot('c', 35.817, 127.1505), spot('a', 35.812, 127.1495), spot('b', 35.815, 127.151, { rank: 3 }), spot('b2', 35.81501, 127.15101), spot('먼곳', 35.815, 127.17), spot('뒤', 35.80, 127.15), spot('밥집', 35.814, 127.15, { cat: 'eat' }), spot('이미', 35.813, 127.15)];
   assert.deepEqual(sightsOnWay(from, to, list, { skip: new Set(['이미']) }).map((x) => x.id), ['a', 'b', 'c']);
   assert.deepEqual(sightsOnWay(from, from, list), []); assert.deepEqual(sightsOnWay(from, { lat: 35.9, lng: 127.15 }, list), []);
-  assert.equal(sightsOnWay(from, to, list, { max: 1, easy: true, skip: new Set(['b', 'b2']) }).length, 1);
+  assert.equal(sightsOnWay(from, to, list, { max: 1 }).length, 1); assert.deepEqual(sightsOnWay(from, to, list, { easy: true }), []);
+  assert.deepEqual(sightsOnWay(from, to, [spot('옷가게', 35.815, 127.1501, { cat: 'shop' }), spot('남부시장', 35.816, 127.1501, { cat: 'shop' })]).map((x) => x.id), ['남부시장']);
 });
 test('휠체어로 다니면 편의시설 정보가 있는 곳을 먼저 고른다', () => {
   const list = [spot('x', 35.81, 127.15, { rank: 1 }), spot('y', 35.811, 127.151, { easy: true })];

@@ -51,16 +51,16 @@ export function buildDay(spots, region, day, like, used = new Set(), must = [], 
   return stops;
 }
 
-// 걸어가는 길에 들를 만한 구경거리. 조금만 돌아가면 되는 곳을 골라 가는 순서대로 준다.
+// 걸어가는 길에 들를 만한 구경거리. 물건 가게는 빼고, 휠체어나 유모차로 다니면 편의시설 정보가 있는 곳만 권한다. 조금만 돌아가면 되는 곳을 골라 가는 순서대로 준다.
 const LOOK = { see: 0, shop: 0.12, act: 0.15, rest: 0.4 };
 export function sightsOnWay(from, to, spots, { skip = new Set(), max = 3, easy = false } = {}) {
   const d = distanceKm(from, to);
   if (d < 0.12 || d > 2.5) return [];
   const room = Math.max(0.3, d * 0.4), picked = [], k = Math.cos((from.lat * Math.PI) / 180);
   const along = (p) => ((p.lng - from.lng) * (to.lng - from.lng) * k * k + (p.lat - from.lat) * (to.lat - from.lat)) / (((to.lng - from.lng) * k) ** 2 + (to.lat - from.lat) ** 2);
-  const list = spots.filter((p) => p.lat && p.cat in LOOK && !skip.has(p.id)).map((p) => ({ p, a: distanceKm(from, p), b: distanceKm(p, to), t: along(p) }))
+  const list = spots.filter((p) => p.lat && p.cat in LOOK && !skip.has(p.id) && (p.cat !== 'shop' || /시장|장터|거리|골목/.test(p.name)) && (!easy || p.easy)).map((p) => ({ p, a: distanceKm(from, p), b: distanceKm(p, to), t: along(p) }))
     .map((x) => ({ ...x, more: x.a + x.b - d })).filter((x) => x.more <= room && x.a > 0.05 && x.b > 0.05 && x.t > -0.1 && x.t < 1.1)
-    .map((x) => ({ ...x, score: x.more + LOOK[x.p.cat] - (x.p.rank ? 0.3 : 0) - (x.p.image ? 0.08 : 0) - (easy && x.p.easy ? 0.3 : 0) })).sort((x, y) => x.score - y.score);
+    .map((x) => ({ ...x, score: x.more + LOOK[x.p.cat] - (x.p.rank ? 0.3 : 0) - (x.p.image ? 0.08 : 0) })).sort((x, y) => x.score - y.score);
   const total = (l) => [from, ...l.map((x) => x.p), to].reduce((sum, p, i, all) => sum + (i ? distanceKm(all[i - 1], p) : 0), 0);
   for (const x of list) {
     if (picked.length >= max) break;

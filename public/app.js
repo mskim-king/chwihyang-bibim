@@ -686,10 +686,10 @@ const askRoute = (a, b, mode, via = []) => call(`/api/route?from=${xy(a)}&to=${x
 const steps = (list, title, warn) => list.length > 0 && h('details', { class: 'steps' }, h('summary', {}, `${title} ${list.length}단계`), warn && h('p', { class: 'note warn' }, warn), h('ol', {}, list.map((x) => h('li', {}, x.text, x.m > 0 && h('small', {}, ` ${kmText(x.m / 1000)}`)))));
 // 걷는 길. see: 가는 길의 구경거리를 들러서, walk: 바로, easy: 휠체어나 유모차로 편한 길
 async function walkPanel(put, stale, { from, to }, e, guess) {
-  const region = regionOfDay(st.day), sights = sightsOnWay(from, to, spotsBy[region]?.spots || [], { skip: usedIds(), easy: st.easy });
+  const region = regionOfDay(st.day), sights = sightsOnWay(from, to, spotsBy[region]?.spots || [], { skip: usedIds(), easy: st.easy || ui.walk === 'easy' });
   const kind = ui.walk || (st.easy ? 'easy' : sights.length ? 'see' : 'walk'), via = kind === 'see' || (kind === 'easy' && ui.withSights) ? sights : [];
   const pick = (k, name) => h('button', { class: 'small', 'data-walk': k, 'aria-pressed': String(k === kind), onclick: () => { ui.walk = k; draw(`[data-walk=${k}]`); } }, name);
-  const tabs = h('div', { class: 'mode' }, sights.length > 0 && pick('see', '구경하며 걷기'), pick('walk', '바로 가기'), pick('easy', '편한 길'));
+  const tabs = h('div', { class: 'mode' }, (sights.length > 0 || kind === 'easy') && pick('see', '구경하며 걷기'), pick('walk', '바로 가기'), pick('easy', '편한 길'));
   const more = [kind === 'easy' && [h('p', { class: 'soft' }, '카카오맵이 편한 길로 고른 길이에요. 턱이나 공사 구간이 있을 수 있으니 살피며 가세요.'), sights.length > 0 && h('button', { class: 'small', 'data-ws': 1, 'aria-pressed': String(Boolean(ui.withSights)), onclick: () => { ui.withSights = !ui.withSights; draw('[data-ws]'); } }, '가는 길에 구경도 하기')],
     kind === 'see' && !sights.length && h('p', { class: 'soft' }, '이 구간에는 가까이 들를 구경거리가 없어요.'),
     via.length > 0 && [h('h3', {}, '가는 길에 볼 곳'), h('ol', { class: 'shops' }, via.map((x, i) => h('li', {}, h('button', { class: 'shop', onclick: () => sightSheet(x) }, picture({ cat: x.cat, spot: x }, 34), h('span', { class: 'what' }, h('strong', {}, `${i + 1}. ${x.name}`), h('span', { class: 'when' }, CATS[x.cat].name), h('span', { class: 'row' }, hotTag(x), passTag(x, region), easyTag(x)))))))]].flat();

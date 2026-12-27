@@ -16,3 +16,7 @@ test('영화관과 골프장은 새로 넣지 않고, 이름만 다른 같은 �
   const out = run([spot('1', '김제 메타세쿼이아길', 'see')], [hub(1, 'CGV/익산'), hub(2, '웅포컨트리클럽'), hub(3, '태인CC/퍼블릭'), hub(4, '김제메타세콰이어길')], 'gimje');
   assert.equal(out.length, 1); assert.equal(out[0].rank, 4);
 });
+test('이름이 여러 개인 곳은 가장 높은 순위 하나만 붙는다', () => {
+  const out = run([spot('1', '옥정호 출렁다리 및 붕어섬생태공원', 'see')], [hub(2, '옥정호출렁다리'), hub(6, '붕어섬')], 'imsil');
+  assert.equal(out.length, 1); assert.equal(out[0].rank, 2);
+});

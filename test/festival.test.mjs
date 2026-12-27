@@ -34,3 +34,9 @@ test('옛 자료의 오타와 바뀐 이름도 같은 축제로 본다', () => {
   const now = mergeFestivals([f('1', '익산천만송이국화축제', '2026-10-23', '2026-11-01', { region: 'iksan' })], []), old = [f('', '천만송이 축화축제', '2017-10-27', '2017-11-05', { region: 'iksan' })];
   assert.deepEqual(names(pickFestivals(now, old, 'iksan', '2027-10-25', 1).used), ['익산천만송이국화축제']);
 });
+test('이름에 같은 낱말이 있어도 딸린 행사나 다른 철의 축제는 따로 남긴다', () => {
+  const all = mergeFestivals([f('1', '부안반딧불축제', '2026-09-04', '2026-09-12'), f('2', '부안 반딧불 농부장터', '2026-10-23', '2026-10-25'), f('3', '모악산 웰니스 축제', '2026-04-20'), f('4', '모악산 뮤직페스티벌', '2026-06-20')], []);
+  assert.equal(all.length, 4);
+  assert.deepEqual(pickFestivals(all, [f('', '반딧불축제', '2017-08-26', '2017-09-03')], 'buan', '2027-09-05', 1).used.map((x) => [x.name, x.year]), [['부안반딧불축제', '2026']]);
+  assert.deepEqual(names(pickFestivals(all, [], 'buan', '2027-10-24', 1).used), ['부안 반딧불 농부장터']);
+});

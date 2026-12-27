@@ -37,6 +37,9 @@ test('기차역이 없는 곳은 갈아타는 길을 알려 주고, 시외버스
   assert.equal(body.via[0].name, '전주'); assert.ok(body.via[0].main.find((g) => g.kind === 'train').trips.length); const link = body.via[0].link[0];
   assert.equal(link.gate, '전주시외버스터미널'); assert.equal(link.trips[0].dep, '09:10'); assert.notEqual(link.day, '2027-01-05');
 });
+test('자료에 반대 방향만 있으면 버스는 다닌다고 알린다', async () => {
+  const { body } = await get('/api/arrive?region=muju&from=seoul&date=2027-01-05'), l = body.via[0].link.find((g) => g.kind === 'sub'); assert.equal(l.trips.length, 0); assert.equal(l.other, 1);
+});
 test('잘못된 요청은 막는다', async () => { for (const q of ['region=jeonju&from=x&date=2027-01-05', 'region=jeonju&from=seoul&date=1', 'region=x&from=seoul&date=2027-01-05']) assert.equal((await get(`/api/arrive?${q}`)).code, 400); });
 test('자정을 넘는 차와 요금 0원을 바르게 읽는다', () => {
   const x = readTrip({ depPlandTime: '202701052350', arrPlandTime: '202701060130', gradeNm: '심야', charge: 0 }, 'exp'); assert.equal(x.min, 100); assert.equal(x.fare, 0); assert.equal(readTrip({}, 'exp'), null);

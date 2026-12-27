@@ -447,9 +447,9 @@ function accessView() {
     const key = `${g.kind}${g.name}${link ? 'l' : ''}${back}`, first = g.trips.filter(good), rest = g.trips.length - first.slice(0, 4).length, open = ui.rides?.[key];
     const list = open ? g.trips : first.length ? first.slice(0, 4) : g.trips.slice(0, 4);
     return h('section', { class: 'facts' }, h('h3', {}, `${KIND[g.kind]} ${link && g.gate ? (back ? `${g.name} → ${g.gate}` : `${g.gate} → ${g.name}`) : g.name}`),
-      !g.ready ? h('p', { class: 'soft' }, `시간표를 받지 못했어요. ${g.note}`) : !g.trips.length ? h('p', { class: 'soft' }, `${home}에서 바로 오가는 편을 찾지 못했어요.`) : [g.day !== date && h('p', { class: 'note warn' }, `${date} 시간표는 아직 나오지 않아 오늘(${g.day}) 시간표를 보여 드려요. 떠나기 전에 다시 확인하세요.`), list.map((t) => ride(g, t, link)), rest > 0 && !open && h('button', { class: 'small', onclick: () => { ui.rides = { ...ui.rides, [key]: true }; draw(); } }, `하루 ${g.trips.length}편 모두 보기`)]);
+      !g.ready ? h('p', { class: 'soft' }, `시간표를 받지 못했어요. ${g.note}`) : !g.trips.length ? h('p', { class: 'soft' }, g.other ? `버스는 다니지만 공공자료에 반대 방향(하루 ${g.other}편) 시간만 있어요. 이 방향 시간은 버스타고나 터미널에서 확인하세요.` : '바로 가는 편을 찾지 못했어요.') : [g.day !== date && h('p', { class: 'note warn' }, `${date} 시간표는 아직 나오지 않아 오늘(${g.day}) 시간표를 보여 드려요. 떠나기 전에 다시 확인하세요.`), list.map((t) => ride(g, t, link)), rest > 0 && !open && h('button', { class: 'small', onclick: () => { ui.rides = { ...ui.rides, [key]: true }; draw(); } }, `하루 ${g.trips.length}편 모두 보기`)]);
   };
-  const some = (l) => l.filter((g) => g.trips.length || !g.ready), direct = x.direct ? some(x.direct) : [];
+  const some = (l) => l.filter((g) => g.trips.length || g.other || !g.ready), direct = x.direct ? some(x.direct) : [];
   return [top(back ? '집으로 돌아가기' : `${r.name} 가는 방법`, () => goStep(ui.accessBack && ui.accessBack !== 'access' ? ui.accessBack : 'days')), h('main', { class: 'body' },
     h('div', { class: 'mode' }, press(!back, '가는 길', () => { ui.back = false; draw(); }, 'small'), press(back, '오는 길', () => { ui.back = true; draw(); }, 'small')),
     h('label', { class: 'field' }, back ? '도착하는 곳' : '출발하는 곳', h('select', { onchange: (e) => { st.from = e.target.value; save(); draw(); } }, Object.entries(ORIGINS).map(([k, o]) => h('option', { value: k, selected: k === from }, o.name)))),

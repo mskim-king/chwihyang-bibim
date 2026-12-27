@@ -1,23 +1,24 @@
 // 대중교통으로 들어오는 길. 역과 터미널 번호는 국토교통부 TAGO 의 번호다. 시간표는 적어 두지 않고 그때그때 받는다.
-// train: 기차역, exp: 고속버스, sub: 시외버스. 한 터미널이 노선마다 다른 번호를 쓰기도 해 여러 개를 적는다.
+// train: 기차역, exp: 고속버스, sub: 시외버스. 
+// 한 터미널에 번호가 여러 개 있어, 전북행이 실제로 나오는 번호만 적었다(2026-12-27 확인).
 export const ORIGINS = {
-  seoul: { name: '서울', train: ['NAT010032', 'NAT010000', 'NATH30000'], exp: ['NAEK020', 'NAEK032'], sub: ['NAI0511601', 'NAI0671801'] },
-  gyeonggi: { name: '수원·광명·성남', train: ['NATH10219', 'NAT010415'], exp: ['NAEK110', 'NAEK120'], sub: ['NAI1349701'] },
-  incheon: { name: '인천', train: [], exp: ['NAEK100', 'NAEK105'], sub: ['NAI2224201', 'NAI2238202'] },
-  daejeon: { name: '대전', train: ['NAT030057', 'NAT011668'], exp: ['NAEK300', 'NAEK360'], sub: ['NAI3455101'] },
+  seoul: { name: '서울', train: ['NAT010032', 'NAT010000', 'NATH30000'], exp: ['NAEK021', 'NAEK032'], sub: ['NAI0511601', 'NAI0671801'] },
+  gyeonggi: { name: '수원·광명·성남', train: ['NATH10219', 'NAT010415'], exp: ['NAEK120'], sub: ['NAI1349701'] },
+  incheon: { name: '인천', train: [], exp: ['NAEK100'], sub: ['NAI2224201', 'NAI2238202'] },
+  daejeon: { name: '대전', train: ['NAT030057', 'NAT011668'], exp: ['NAEK300'], sub: ['NAI3455101'] },
   gwangju: { name: '광주', train: ['NAT031857'], exp: ['NAEK500'], sub: ['NAI6193701'] },
-  daegu: { name: '대구', train: ['NAT013271'], exp: ['NAEK801', 'NAEK805'], sub: ['NAI4124601', 'NAI4248201'] },
-  busan: { name: '부산', train: ['NAT014445'], exp: ['NAEK700', 'NAEK703'], sub: ['NAI4620401', 'NAI4696901'] },
+  daegu: { name: '대구', train: ['NAT013271'], exp: ['NAEK801', 'NAEK805'], sub: ['NAI4248201'] },
+  busan: { name: '부산', train: ['NAT014445'], exp: ['NAEK700'], sub: ['NAI4620401'] },
 };
 const T = (name, id, lat, lng) => ({ name, kind: 'train', ids: [id], lat, lng }), E = (name, ids, lat, lng) => ({ name, kind: 'exp', ids, lat, lng }), S = (name, ids, lat, lng) => ({ name, kind: 'sub', ids, lat, lng });
 export const GATES = {
-  jeonju: [T('전주역', 'NAT040257', 35.849772, 127.161845), E('전주고속버스터미널', ['NAEK602', 'NAEK600', 'NAEK601'], 35.83451, 127.129219), S('전주시외버스터미널', ['NAI5493301'], 35.83438, 127.132672)],
+  jeonju: [T('전주역', 'NAT040257', 35.849772, 127.161845), E('전주고속버스터미널', ['NAEK602'], 35.83451, 127.129219), S('전주시외버스터미널', ['NAI5493301'], 35.83438, 127.132672)],
   iksan: [T('익산역', 'NAT030879', 35.9394, 126.946773), E('익산고속버스터미널', ['NAEK615'], 35.931583, 126.943968), S('익산시외버스터미널', ['NAI5467401'], 35.931583, 126.943968)],
   gunsan: [T('군산역', 'NAT081388', 35.999249, 126.759778), E('군산고속버스터미널', ['NAEK610'], 35.977946, 126.724404), S('군산시외버스터미널', ['NAI5403701'], 35.977385, 126.724815)],
-  jeongeup: [T('정읍역', 'NAT031314', 35.575556, 126.8425), E('정읍터미널(고속)', ['NAEK630', 'NAEK631'], 35.572824, 126.845613), S('정읍터미널(시외)', ['NAI5615801'], 35.572824, 126.845613)],
+  jeongeup: [T('정읍역', 'NAT031314', 35.575556, 126.8425), E('정읍터미널(고속)', ['NAEK630'], 35.572824, 126.845613), S('정읍터미널(시외)', ['NAI5615801'], 35.572824, 126.845613)],
   namwon: [T('남원역', 'NAT040868', 35.411284, 127.361398), E('남원터미널(고속)', ['NAEK625'], 35.40969, 127.387973), S('남원터미널(시외)', ['NAI5576001'], 35.40969, 127.387973)],
   gimje: [T('김제역', 'NAT031056', 35.792564, 126.90313), E('김제터미널(고속)', ['NAEK620'], 35.803205, 126.893098), S('김제터미널(시외)', ['NAI5437901'], 35.803205, 126.893098)],
-  wanju: [T('삼례역', 'NAT040133', 35.906664, 127.064256)],
+  wanju: [T('삼례역', 'NAT040133', 35.906664, 127.064256), S('삼례터미널', ['NAI5534201'], 35.909915, 127.075009)],
   jinan: [E('진안터미널(고속)', ['NAEK650'], 35.792114, 127.430973)],
   muju: [E('무주터미널(고속)', ['NAEK655'], 36.004693, 127.664359), S('무주터미널(시외)', ['NAI5551501'], 36.004693, 127.664359)],
   jangsu: [S('장수터미널', ['NAI5563201'], 35.648051, 127.518349)],
@@ -27,4 +28,4 @@ export const GATES = {
   buan: [E('부안터미널(고속)', ['NAEK640'], 35.726645, 126.737016), S('부안터미널(시외)', ['NAI5630801'], 35.726645, 126.737016)],
 };
 // 갈아타기 좋은 도시. 기차가 많이 서는 곳에서 시외버스나 기차로 이어 간다. 앞쪽이 먼저다.
-export const VIA = { wanju: ['jeonju'], jinan: ['jeonju'], muju: ['jeonju'], jangsu: ['jeonju'], imsil: ['jeonju'], sunchang: ['jeongeup', 'jeonju'], gochang: ['jeongeup', 'jeonju'], buan: ['jeongeup', 'jeonju'], gunsan: ['iksan'], gimje: ['iksan'] };
+export const VIA = { wanju: ['jeonju'], jinan: ['jeonju'], muju: ['jeonju'], jangsu: ['jeonju'], imsil: ['jeonju'], sunchang: ['jeonju', 'jeongeup'], gochang: ['jeongeup', 'jeonju'], buan: ['jeongeup', 'jeonju'], gunsan: ['iksan'], gimje: ['iksan'] };

@@ -30,18 +30,18 @@ const say = (t) => { $live.textContent = ''; setTimeout(() => { $live.textConten
 const localDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 // ---------- 상태 ----------
-const fresh = () => ({ step: 'region', region: 'jeonju', stay: 2, near: 'iksan', date: localDate(new Date(Date.now() + 86400000)), budget: 50000, like: ['eat', 'shop'], day: 0, plan: null });
+const fresh = () => ({ step: 'region', region: 'jeonju', stay: 2, near: 'iksan', date: localDate(new Date(Date.now() + 86400000)), budget: 50000, like: ['eat', 'shop'], day: 0, plan: null, want: [] });
 let st = fresh();
 try {
   const old = JSON.parse(localStorage.getItem(KEY));
-  if (old && REGIONS[old.region] && REGIONS[old.near] && (STEPS.includes(old.step) || ['map', 'food'].includes(old.step))) st = { ...st, ...old };
+  if (old && REGIONS[old.region] && REGIONS[old.near] && (STEPS.includes(old.step) || ['map', 'food', 'browse'].includes(old.step))) st = { ...st, ...old };
   if (!REGIONS[st.region].near.includes(st.near) && !st.plan) st.near = REGIONS[st.region].near[0];
-  if (!st.plan && !['region', 'days'].includes(st.step)) st.step = 'taste';
+  if (!st.plan && !['region', 'days', 'browse'].includes(st.step)) st.step = 'taste';
 } catch {}
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch {} };
 let config = { kakaoKey: '', hasDataKey: false };
 const spotsBy = {}, benefitBy = {};
-let ui = { leg: 0, mode: null, real: null, focus: false, here: null, ticket: 0, food: null };
+let ui = { leg: 0, mode: null, real: null, focus: false, here: null, ticket: 0, food: null, all: null };
 
 const regionOfDay = (d) => (d === 2 ? st.near : st.region);
 const set = (patch, focus) => { Object.assign(st, patch); save(); draw(focus); };
@@ -57,6 +57,7 @@ async function askBenefits(region, places) {
   r.items.forEach((i) => { benefitBy[i.id] = { ...i, asOf: r.asOf, ready: r.ready }; });
 }
 async function loadBenefits() {
+  await Promise.all([...new Set(st.plan.map((_, d) => regionOfDay(d)))].map(loadSpots)).catch(() => {});
   const groups = {};
   st.plan.forEach((day, d) => day.forEach(({ spot }) => { if (!benefitBy[spot.id] && !spot.custom) (groups[regionOfDay(d)] ||= []).push({ id: spot.id, name: spot.name, addr: spot.addr }); }));
   for (const [region, places] of Object.entries(groups)) {
@@ -73,7 +74,12 @@ async function mix(button) {
     const need = [...new Set(Array.from({ length: st.stay }, (_, d) => regionOfDay(d)))];
     await Promise.all(need.map(loadSpots));
     const used = new Set();
-    st.plan = Array.from({ length: st.stay }, (_, d) => buildDay(spotsBy[regionOfDay(d)].spots, REGIONS[regionOfDay(d)], d, st.like, used));
+    const wish = {};
+    for (const k of need) wish[k] = st.want.filter((w) => w.region === k).map((w) => w.spot);
+    st.plan = Array.from({ length: st.stay }, (_, d) => {
+      const k = regionOfDay(d), later = Array.from({ length: st.stay - d - 1 }, (_, i) => regionOfDay(d + 1 + i)).filter((x) => x === k).length * 4;
+      return buildDay(spotsBy[k].spots, REGIONS[k], d, st.like, used, wish[k], later);
+    });
     st.day = 0; ui.leg = 0; ui.mode = null; ui.focus = false;
     goStep('plan');
     loadBenefits();
@@ -96,7 +102,7 @@ function sourceLine() {
 
 // ---------- 1. 지역 ----------
 function regionView() {
-  const r = REGIONS[st.region];
+  const r = REGIONS[st.region], mine = st.want.filter((w) => w.region === st.region).length;
   const idOf = (name) => Object.keys(REGIONS).find((k) => REGIONS[k].name === name);
   const choose = (id) => set({ region: id, near: REGIONS[id].near[0], plan: null, day: 0 }, `[data-r=${id}]`);
   const map = s('svg', { viewBox: '-20 -8 390 268', role: 'img', 'aria-label': '전북 지도. 14개 시군에서 여행할 곳을 고르세요', style: 'display:block;width:100%' },
@@ -105,7 +111,7 @@ function regionView() {
   return [top('전북 어디로 갈까?'), map, h('main', { class: 'body' },
     h('div', { class: 'g5' }, Object.entries(REGIONS).map(([id, x]) => h('button', { class: 'pick low', 'data-r': id, 'aria-pressed': String(id === st.region), onclick: () => choose(id) }, x.name))),
     h('div', { class: 'note yolk' }, h('strong', {}, `${r.name}, ${r.line}`), h('span', {}, `먹거리 ${r.eatText}`), h('span', {}, `볼거리 ${r.seeText}`)),
-    h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => goStep('days') }, `${r.name}에서 여행하기`)),
+    h('div', { class: 'end' }, h('button', { class: 'go line', onclick: () => openAll('want') }, mine ? `고른 곳 ${mine}곳` : '가고 싶은 곳 고르기'), h('button', { class: 'go', onclick: () => goStep('days') }, '여행하기')),
     h('p', { class: 'src' }, h('button', { onclick: () => { location.hash = 'check'; } }, '공공데이터 연결 점검')))];
 }
 
@@ -157,6 +163,12 @@ const benefitTag = (id) => {
   const b = benefitBy[id], on = b?.onnuri.state, lo = b?.local.state === 'yes';
   return [on === 'yes' && '온누리', on === 'market' && '온누리 가맹점 많은 시장', lo && '지역화폐'].filter(Boolean).map((t) => h('span', { class: 'tag' }, t));
 };
+// 티맵 이동 자료로 매긴 순위. 저장해 둔 일정에는 없을 수 있어 지금 목록에서 다시 찾는다.
+const live = (p) => (p.rank ? p : Object.values(spotsBy).flatMap((x) => x.spots).find((x) => x.id === p.id) || p);
+const hotTag = (p) => { const x = live(p); return x.rank ? h('span', { class: 'tag hot' }, `티맵 인기 ${x.rank}위${x.gu ? ` (${x.gu})` : ''}`) : null; };
+const bare = (name, region) => name.replace(/\(.*?\)|\[.*?\]|[^0-9a-zA-Z가-힣]/g, '').replace(new RegExp(`^${REGIONS[region].name}(시|군)?(?=.{2})`), '');
+// 카카오에서 찾았거나 직접 적은 곳이 관광공사 자료에도 있으면 그 소개글과 사진을 쓴다.
+const twin = (p, region) => (/^\d+$/.test(p.id) ? p : spotsBy[region]?.spots.find((x) => /^\d+$/.test(x.id) && bare(x.name, region) === bare(p.name, region) && (!p.lat || distanceKm(p, x) < 1)));
 function picture(stop, size) {
   const c = CATS[stop.cat], box = h('span', { class: 'pic', style: `background:${c.tint}` });
   if (stop.spot.image) box.append(h('img', { src: stop.spot.image, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', onerror: () => box.replaceChildren(icon(stop.cat, size)) }));
@@ -170,10 +182,10 @@ function planView() {
       const n = st.like.indexOf(x.cat) + 1;
       return h('li', { class: 'stop' }, picture(x, 38),
         h('button', { class: 'what', 'data-i': i, onclick: () => stopSheet(i) }, h('span', { class: 'when' }, `${x.time} ${CATS[x.cat].name}`), h('strong', {}, x.spot.name),
-          h('span', { class: `cash${n ? ' like' : ''}` }, `예산 ${won(cashFor(x.cat))}${n ? `, 내 취향 ${n}번` : ''}`), h('span', { class: 'row' }, benefitTag(x.spot.id))),
+          h('span', { class: `cash${n ? ' like' : ''}` }, `예산 ${won(cashFor(x.cat))}${n ? `, 내 취향 ${n}번` : ''}`), h('span', { class: 'row' }, hotTag(x.spot), benefitTag(x.spot.id))),
         h('button', { class: 'small', 'data-w': i, 'aria-label': `${x.spot.name} 바꾸기`, onclick: () => swap(i) }, '바꾸기'));
     })) : h('p', {}, '이날 일정이 비어 있어요. 장소를 추가해 보세요.'),
-    h('div', { class: 'two' }, h('button', { class: 'small', onclick: () => openFood() }, '맛집 찾기'), h('button', { class: 'small', onclick: addSheet }, '직접 추가')),
+    h('div', { class: 'two' }, h('button', { class: 'small', onclick: () => openFood() }, '맛집 찾기'), h('button', { class: 'small', onclick: () => openAll('add') }, '장소 더 보기')),
     h('div', { class: 'sum' }, h('span', {}, '이날 한 사람 예산'), h('strong', {}, won(st.budget))),
     sourceLine(),
     h('div', { class: 'end' }, h('button', { class: 'go line', disabled: !stops.length, onclick: () => { ui.leg = 0; ui.mode = null; ui.focus = false; goStep('map'); } }, '지도와 이동'), h('button', { class: 'go', onclick: () => goStep('spend') }, '어디에 쓸지 보기')))];
@@ -214,13 +226,15 @@ function benefitText(b) {
   return [o.state === 'yes' ? `가맹점 목록에 있어요${kinds ? ` (${kinds})` : ''}` : o.state === 'market' ? `이 시장 가맹점 ${o.count.toLocaleString()}곳` : '확인이 필요해요', b.local.state === 'yes' ? '가맹점 목록에 있어요' : '확인이 필요해요'];
 }
 // 장소 정보. 일정에 있는 곳과 새로 찾은 곳이 함께 쓴다.
-function placeInfo(p) {
-  const [on, lo] = benefitText(benefitBy[p.id]), region = regionOfDay(st.day);
+function placeInfo(p, region = regionOfDay(st.day)) {
+  const same = twin(p, region), hot = live(p), month = spotsBy[region]?.popular;
+  p = { ...p, image: p.image || same?.image || '', addr: p.addr || same?.addr || '', tel: p.tel || same?.tel || '' };
+  const [on, lo] = benefitText(benefitBy[p.id]);
   const img = (src, alt, cls) => h('img', { class: cls, src, alt, loading: 'lazy', referrerpolicy: 'no-referrer', onerror: (e) => e.target.remove() });
   const photos = h('div', { class: 'photos' }, p.image && img(p.image, `${p.name} 사진`, 'hero')), more = h('div', { class: 'facts' }), reviews = h('div', { class: 'facts' });
-  if (/^\d+$/.test(p.id)) {
+  if (same) {
     more.append(h('p', { class: 'soft' }, '장소 정보를 찾는 중'));
-    call(`/api/place?region=${region}&id=${p.id}`).then((d) => {
+    call(`/api/place?region=${region}&id=${same.id}`).then((d) => {
       const rows = [[p.cat === 'shop' ? '파는 것' : '대표 메뉴', d.menu], ['다른 메뉴', d.more], ['이용 시간', d.open], ['쉬는 날', d.rest], ['요금', d.fee], ['주차', d.parking]].filter(([, v]) => v);
       if (d.photos?.length) photos.replaceChildren(...d.photos.map((src, i) => img(src, `${p.name} 사진 ${i + 1}`, 'hero')));
       const about = d.about && h('p', { class: d.about.length > 110 ? 'about cut' : 'about' }, d.about);
@@ -231,11 +245,12 @@ function placeInfo(p) {
   if (config.hasReviewKey) {
     reviews.append(h('h3', {}, '블로그 후기'), h('p', { class: 'soft' }, '후기를 찾는 중'));
     call(`/api/reviews?region=${region}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: p.name }) }).then((r) => {
-      reviews.replaceChildren(h('h3', {}, '블로그 후기'), ...(r.items.length ? [...r.items.map((x) => h('article', { class: 'review' }, x.image && img(x.image, '', ''), h('div', {}, h('b', {}, x.title), h('p', {}, x.text), h('p', { class: 'src' }, `${x.blog}, ${x.date} `, h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, '원문'))))),
+      reviews.replaceChildren(h('h3', {}, '블로그 후기', r.total > 0 && h('small', {}, ` 글 약 ${r.total.toLocaleString()}건`)), ...(r.items.length ? [...r.items.map((x) => h('article', { class: 'review' }, x.image && img(x.image, '', ''), h('div', {}, h('b', {}, x.title), h('p', {}, x.text), h('p', { class: 'src' }, `${x.blog}, ${x.date} `, h('a', { href: x.url, target: '_blank', rel: 'noopener noreferrer' }, '원문'))))),
         h('p', { class: 'src' }, '다음 블로그 검색 결과예요. 광고 글이 섞일 수 있어요.')] : [h('p', { class: 'soft' }, '이 장소의 후기를 찾지 못했어요')]));
     }).catch((e) => reviews.replaceChildren(h('h3', {}, '블로그 후기'), h('p', { class: 'soft' }, e.message)));
   }
   return [photos,
+    hot.rank && h('div', { class: 'note yolk' }, h('strong', {}, `${hot.gu || REGIONS[region].city}에서 ${hot.rank}번째로 많이 찾는 곳`), h('span', {}, `티맵 이동 자료로 매긴 인기 순위${month ? ` (${month.replace('-', '년 ')}월)` : ''}, 한국관광공사`)),
     p.kind && h('p', { class: 'soft' }, p.kind), p.addr && h('p', {}, p.addr), p.tel && h('p', {}, /^[\d-]{7,}$/.test(p.tel) ? h('a', { href: `tel:${p.tel}` }, p.tel) : p.tel), more,
     h('div', { class: 'two' }, h('div', { class: 'note' }, h('span', {}, '온누리상품권'), h('strong', {}, on)), h('div', { class: 'note' }, h('span', {}, '지역화폐'), h('strong', {}, lo))),
     h('p', { class: 'soft' }, '가맹점은 바뀔 수 있으니 결제 전에 가게에 확인해 주세요.'), reviews];
@@ -249,27 +264,68 @@ function stopSheet(i) {
       !food && p.lat && h('button', { class: 'small', onclick: () => openFood({ base: String(i) }) }, '근처 맛집'), i > 0 && h('button', { class: 'small', onclick: () => move(i, -1) }, '앞으로'), i < day.length - 1 && h('button', { class: 'small', onclick: () => move(i, 1) }, '뒤로'),
       h('button', { class: 'small', onclick: () => { day.splice(i, 1); sheetBack = null; $sheet.close(); save(); draw(); say(`뺐어요: ${p.name}`); } }, '일정에서 빼기')));
 }
-async function addSheet() {
-  const region = regionOfDay(st.day);
-  let spots;
-  try { ({ spots } = await loadSpots(region)); } catch (e) { return alertBox(e.message); }
-  let cat = 'eat';
-  const list = h('div', { class: 'list' }), cats = h('div', { class: 'row' });
-  const input = h('input', { type: 'search', 'aria-label': '장소 이름', placeholder: '장소 이름', maxlength: 40, oninput: () => fill() });
-  const add = (spot) => {
-    const day = st.plan[st.day], last = day.at(-1)?.time || '08:00', hour = Math.min(22, Number(last.slice(0, 2)) + 2);
-    day.push({ cat: spot.cat, time: `${String(hour).padStart(2, '0')}:00`, spot });
-    $sheet.close(); save(); draw(`[data-i="${day.length - 1}"]`); say(`추가했어요: ${spot.name}`); loadBenefits();
-  };
-  const fill = () => {
-    const q = input.value.trim(), used = usedIds();
-    cats.replaceChildren(...Object.entries(CATS).map(([k, c]) => h('button', { class: 'small', 'aria-pressed': String(k === cat), onclick: () => { cat = k; fill(); } }, c.name)));
-    const found = (q ? spots.filter((x) => x.name.includes(q) && !used.has(x.id)) : candidates(spots, cat, { used, featured: REGIONS[region].featured })).slice(0, 20);
-    list.replaceChildren(...found.map((x) => h('button', { class: 'found', onclick: () => add(x) }, x.name, h('small', {}, `${CATS[x.cat].name}${x.addr ? `, ${x.addr}` : ''}`))));
-    if (q && config.kakaoKey) list.append(h('button', { class: 'found', onclick: () => openFood({ q, kind: '', base: 'area' }) }, `카카오맵에서 "${q}" 찾기`, h('small', {}, '앱 안에서 위치와 전화번호를 찾아요')));
-    if (q) list.append(h('button', { class: 'found', onclick: () => add({ id: `my-${Date.now()}`, cat, name: q, addr: '', lat: null, lng: null, tel: '', image: '', custom: true }) }, `"${q}" 그대로 추가`, h('small', {}, `${CATS[cat].name}(으)로 넣어요. 위치는 나중에 지도에서 찾을 수 있어요`)));
-  };
-  openSheet('가고 싶은 곳 추가', input, cats, list); fill();
+// ---------- 장소 모두 보기 ----------
+// want: 여행을 짜기 전에 가고 싶은 곳을 고른다. add: 만든 일정에 넣는다.
+function openAll(mode) {
+  ui.all = { mode, back: st.step, region: mode === 'want' ? st.region : regionOfDay(st.day), cat: 'all', q: '', sort: 'pop', n: 30, kakao: [], note: '' };
+  goStep('browse');
+}
+function addToDay(spot) {
+  const day = st.plan[st.day], hour = Math.min(22, Number((day.at(-1)?.time || '08:00').slice(0, 2)) + 2);
+  day.push({ cat: spot.cat, time: `${String(hour).padStart(2, '0')}:00`, spot });
+  sheetBack = null; if ($sheet.open) $sheet.close();
+  goStep('plan'); $app.querySelector(`[data-i="${day.length - 1}"]`)?.focus(); say(`추가했어요: ${spot.name}`); loadBenefits();
+}
+function toggleWant(region, spot) {
+  const has = st.want.some((w) => w.spot.id === spot.id);
+  st.want = has ? st.want.filter((w) => w.spot.id !== spot.id) : [...st.want, { region, spot }];
+  save(); say(has ? `뺐어요: ${spot.name}` : `골랐어요: ${spot.name}`);
+}
+async function findMore(a) {
+  const r = REGIONS[a.region];
+  a.kakao = []; a.note = '';
+  if (!a.q || !config.kakaoKey) return;
+  try {
+    const got = await searchPlaces({ key: config.kakaoKey, q: a.q.includes(r.name) ? a.q : `${r.name} ${a.q}`, group: '', center: r.center, radius: 20000, near: false, page: 1, permit: async () => (await call('/api/search-permit', { method: 'POST' })).ok });
+    const names = new Set((spotsBy[a.region]?.spots || []).map((x) => bare(x.name, a.region)));
+    a.kakao = got.items.map((x) => fromKakao(x, 'see')).filter((x) => x.lat && x.addr.includes(r.name) && !names.has(bare(x.name, a.region)));
+  } catch { a.note = '카카오맵에서는 찾지 못했어요. 잠시 뒤 다시 해 주세요.'; }
+  if (ui.all === a && st.step === 'browse') draw();
+}
+function browseView() {
+  const a = ui.all ||= { mode: st.plan ? 'add' : 'want', back: st.plan ? 'plan' : 'region', region: st.plan ? regionOfDay(st.day) : st.region, cat: 'all', q: '', sort: 'pop', n: 30, kakao: [], note: '' };
+  const r = REGIONS[a.region], got = spotsBy[a.region], title = `${r.name} 장소 모두 보기`, back = () => goStep(a.back);
+  if (!got) {
+    if (!a.error) loadSpots(a.region).catch((e) => { a.error = e.message; }).then(() => { if (st.step === 'browse') draw(); });
+    return [top(title, back), h('main', { class: 'body' }, h('p', { role: 'status' }, a.error || '장소를 불러오는 중'))];
+  }
+  const word = a.q.replace(/\s/g, ''), used = st.plan ? usedIds() : new Set(), wanted = new Set(st.want.map((w) => w.spot.id));
+  const hit = got.spots.filter((x) => !word || x.name.replace(/\s/g, '').includes(word)), of = (k) => (k === 'all' ? hit : hit.filter((x) => x.cat === k));
+  const star = (x) => { const i = r.featured.findIndex((f) => x.name.replace(/\s/g, '').includes(f.replace(/\s/g, ''))); return i < 0 ? 99 : i; };
+  const score = (x) => (x.rank ? x.rank : 200 + star(x) * 2 + (x.image ? 0 : 1));
+  const list = of(a.cat).slice().sort((x, y) => (a.sort === 'pop' ? score(x) - score(y) : 0) || x.name.localeCompare(y.name, 'ko'));
+  const change = (patch, focus) => { Object.assign(a, { n: 30 }, patch); draw(focus); };
+  const act = (x, cls) => (a.mode === 'want'
+    ? h('button', { class: cls, 'data-p': x.id, 'aria-pressed': String(wanted.has(x.id)), 'aria-label': `${x.name} ${wanted.has(x.id) ? '빼기' : '고르기'}`, onclick: () => { toggleWant(a.region, x); if ($sheet.open) { sheetBack = null; $sheet.close(); } draw(`[data-p="${CSS.escape(x.id)}"]`); } }, wanted.has(x.id) ? '골랐어요' : '고르기')
+    : used.has(x.id) ? h('span', { class: 'soft' }, '일정에 있음') : h('button', { class: cls, 'aria-label': `${x.name} 일정에 추가`, onclick: () => addToDay(x) }, '추가'));
+  const info = (x) => openSheet(x.name, placeInfo(x, a.region), act(x, 'go'));
+  const row = (x) => h('li', { class: 'stop' }, picture({ cat: x.cat, spot: x }, 36), h('button', { class: 'what', onclick: () => info(x) }, h('strong', {}, x.name), h('span', { class: 'when' }, `${CATS[x.cat].name}${x.addr ? `, ${x.addr.replace(/^(전북특별자치도|전라북도|전북)\s*/, '')}` : ''}`), h('span', { class: 'row' }, hotTag(x), benefitTag(x.id))), act(x, 'small'));
+  const input = h('input', { type: 'search', 'aria-label': '장소 이름', placeholder: '장소 이름으로 찾기', maxlength: 40, value: a.q });
+  const mine = st.want.filter((w) => w.region === a.region);
+  const page = list.slice(0, a.n), ask = [...page, ...a.kakao].filter((x) => !benefitBy[x.id]).slice(0, 40);
+  if (ask.length && !a.asking) { a.asking = true; askBenefits(a.region, ask).then(() => { if (ui.all === a && st.step === 'browse' && !$sheet.open && document.activeElement?.type !== 'search' && ask.some((x) => benefitTag(x.id).length)) draw(); }).catch(() => {}).finally(() => { a.asking = false; }); }
+  return [top(title, back), h('main', { class: 'body' },
+    a.mode === 'want' && h('p', { class: 'soft' }, '고른 곳은 코스를 비빌 때 먼저 넣어요'),
+    h('form', { class: 'find', onsubmit: (e) => { e.preventDefault(); input.blur(); change({ q: input.value.trim(), cat: 'all' }); findMore(a); } }, input, h('button', { class: 'small dark' }, '찾기')),
+    h('div', { class: 'row' }, [['all', '모두'], ...Object.entries(CATS).map(([k, c]) => [k, c.name])].map(([k, name]) => h('button', { class: 'small', 'data-c': k, 'aria-pressed': String(k === a.cat), onclick: () => change({ cat: k }, `[data-c=${k}]`) }, `${name} ${of(k).length}`))),
+    h('label', { class: 'field' }, h('span', { class: 'soft' }, got.popular ? '티맵 인기 순위가 있는 곳부터' : '대표 장소부터'), h('select', { 'aria-label': '정렬', onchange: (e) => change({ sort: e.target.value }) }, h('option', { value: 'pop', selected: a.sort === 'pop' }, got.popular ? '인기순' : '추천순'), h('option', { value: 'name', selected: a.sort === 'name' }, '이름순'))),
+    list.length ? h('ol', { class: 'stops' }, page.map(row)) : h('p', {}, word ? `관광공사 자료에는 "${a.q}"이(가) 없어요.` : '이 종류의 장소가 없어요.'),
+    list.length > a.n && h('button', { class: 'small', 'data-more': 1, onclick: () => { a.n += 30; draw('[data-more]'); } }, `더 보기 (${(list.length - a.n).toLocaleString()}곳 남음)`),
+    a.kakao.length > 0 && [h('h2', {}, '카카오맵에서 찾은 곳'), h('ol', { class: 'stops' }, a.kakao.map(row))],
+    a.note && h('p', { class: 'note warn' }, a.note),
+    word && a.mode === 'add' && h('button', { class: 'found', onclick: () => addToDay({ id: `my-${Date.now()}`, cat: a.cat === 'all' ? 'see' : a.cat, name: a.q, addr: '', lat: null, lng: null, tel: '', image: '', custom: true }) }, `"${a.q}" 그대로 추가`, h('small', {}, '찾는 곳이 없을 때만 쓰세요. 위치는 나중에 지도에서 찾을 수 있어요')),
+    h('p', { class: 'src' }, `장소: 한국관광공사 국문 관광정보${got.popular ? `. 인기 순위: 한국관광공사가 티맵 이동 자료로 매긴 순위 (${got.popular.replace('-', '년 ')}월)` : ''}`),
+    a.mode === 'want' && mine.length > 0 && h('div', { class: 'dock' }, h('button', { class: 'go', onclick: () => goStep('days') }, `${mine.length}곳 골랐어요. 여행 기간 정하기`)))];
 }
 
 // ---------- 맛집 찾기 ----------
@@ -342,7 +398,7 @@ function foodView() {
   const again = (patch, focus) => { Object.assign(f, patch, { state: 'new' }); draw(focus); };
   const input = h('input', { type: 'search', 'aria-label': '가게나 음식 이름', placeholder: '예: 콩나물국밥', maxlength: 40, value: f.q });
   const card = (x, i) => h('li', {}, h('button', { class: 'shop', onclick: () => foodSheet(x) }, picture({ cat: x.cat, spot: x }, 34),
-    h('span', { class: 'what' }, h('strong', {}, `${i + 1}. ${x.name}`), h('span', { class: 'when' }, [base.near && x.lat && kmText(distanceKm(base, x)), x.kind || CATS[x.cat].name].filter(Boolean).join(', ')), x.addr && h('span', { class: 'when' }, x.addr), h('span', { class: 'row' }, benefitTag(x.id)))));
+    h('span', { class: 'what' }, h('strong', {}, `${i + 1}. ${x.name}`), h('span', { class: 'when' }, [base.near && x.lat && kmText(distanceKm(base, x)), x.kind || CATS[x.cat].name].filter(Boolean).join(', ')), x.addr && h('span', { class: 'when' }, x.addr), h('span', { class: 'row' }, hotTag(x), benefitTag(x.id)))));
   const showMapBox = config.kakaoKey && all.some((x) => x.lat);
   if (showMapBox) setTimeout(() => foodMap(f, all));
   return [top(f.kind === 'CE7' ? '카페 찾기' : f.kind ? '맛집 찾기' : '장소 찾기', () => goStep(f.back)), h('main', { class: 'body' },
@@ -509,7 +565,7 @@ function checkView() {
   return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (설정 이름: DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (설정 이름: KAKAO_JS_KEY)'}`, h('br'), `블로그 후기 키: ${config.hasReviewKey ? '들어 있음' : '없음 (설정 이름: KAKAO_REST_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
 }
 
-const VIEWS = { region: regionView, days: daysView, taste: tasteView, plan: planView, map: mapView, food: foodView, spend: spendView };
+const VIEWS = { region: regionView, days: daysView, taste: tasteView, plan: planView, map: mapView, food: foodView, browse: browseView, spend: spendView };
 function draw(focus) {
   ui.ticket++;
   const view = location.hash === '#check' ? checkView : VIEWS[st.step] || regionView;

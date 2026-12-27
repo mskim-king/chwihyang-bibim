@@ -25,6 +25,13 @@ test('14개 시군 모두 2일 코스에 같은 장소가 겹치지 않는다', 
     assert.ok(stops.length >= 6, id); assert.equal(new Set(stops.map((x) => x.spot.id)).size, stops.length);
   }
 });
+test('미리 고른 곳은 빠짐없이 한 번씩 들어간다', () => {
+  for (const n of [1, 3, 8, 11]) {
+    const must = Array.from({ length: n }, (_, i) => ({ id: `w${i}`, cat: 'see', name: `고른 곳${i}`, lat: 35.8 + i / 100, lng: 127.1 })), used = new Set(), list = must.slice();
+    const ids = [4, 0].flatMap((later, d) => buildDay(sample.iksan, REGIONS.iksan, d, ['eat', 'shop'], used, list, later)).map((x) => x.spot.id);
+    assert.ok(must.every((m) => ids.filter((i) => i === m.id).length === 1), String(n)); assert.equal(new Set(ids).size, ids.length); assert.ok(ids.length >= 8);
+  }
+});
 test('대표 볼거리가 먼저, 그다음은 가까운 곳이 나온다', () => {
   assert.equal(candidates(sample.jeonju, 'see', { featured: REGIONS.jeonju.featured })[0].name, '경기전');
   const s = [{ id: 'a', cat: 'eat', name: '먼집', lat: 35.9, lng: 127.1 }, { id: 'b', cat: 'eat', name: '옆집', lat: 35.816, lng: 127.15 }];

@@ -113,6 +113,12 @@ test('내 컴퓨터에서 받는 지역화폐 프로그램: 저장하고, 앱이
   const { body } = await json('/api/benefits?region=jeonju', { method: 'POST', body: JSON.stringify({ places: [{ id: '1', name: '밥집 1호', addr: '전북특별자치도 전주시 완산구 시험로 1' }] }) });
   assert.equal(body.items[0].local.state, 'yes'); assert.equal(body.asOf.local, '2026-11-01');
 });
+test('인기 순위: 최근 달을 찾아 붙이고, 자료에 없는 곳은 넣고, 숙박은 뺀다', async () => {
+  const { body } = await json('/api/spots?region=jeonju'); assert.equal(body.popular, '2026-10');
+  const by = (n) => body.spots.find((s) => s.name.includes(n));
+  assert.equal(by('새로뜬정원').rank, 1); assert.equal(by('새로뜬정원').gu, '완산구'); assert.equal(by('볼거리 3호').rank, 2); assert.equal(by('한옥호텔'), undefined);
+  assert.equal(new Set(body.spots.map((s) => s.id)).size, body.spots.length);
+});
 test('카카오 장소 검색 허가: 키가 없으면 거절하고 지도와 따로 센다', async () => {
   const ask = async () => (await json('/api/search-permit', { method: 'POST' })).body.ok;
   assert.equal(await ask(), false); process.env.KAKAO_JS_KEY = 'js'; assert.equal(await ask(), true); process.env.KAKAO_JS_KEY = '';

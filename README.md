@@ -98,3 +98,7 @@ curl -fsSL https://raw.githubusercontent.com/mskim-king/chwihyang-bibim/main/scr
 ```
 
 받은 파일을 이 저장소의 `data/local.json`에 올리면 앱에 반영됩니다. 가맹점은 계속 바뀌므로 가끔 다시 받아 주세요.
+
+## 인기 순위
+
+`한국관광공사_기초지자체 중심 관광지 정보`(https://www.data.go.kr/data/15128559/openapi.do)를 활용신청하면 장소에 "티맵 인기 N위"가 붙고, 많이 찾는 곳부터 추천합니다. 같은 `DATA_GO_KR_KEY`를 씁니다. 신청하지 않아도 앱은 동작하며 순위만 빠집니다. 별점이 아니라 차량 이동 기록으로 매긴 시군별 상위 100곳의 순위입니다.

@@ -22,22 +22,31 @@ export function candidates(spots, cat, { near, used = new Set(), featured = [] }
   const star = (s) => { const i = featured.findIndex((f) => s.name.replace(/\s/g, '').includes(f.replace(/\s/g, ''))); return i < 0 ? 99 : i; };
   return spots.filter((s) => s.cat === cat && !used.has(s.id)).map((s) => {
     const far = near && s.lat ? distanceKm(near, s) : 5;
-    const bonus = near ? (star(s) < 99 ? 1.5 : 0) : (99 - star(s)) * 10;
+    const hot = s.rank ? (101 - Math.min(100, s.rank)) / 100 : 0; // 많이 찾는 곳일수록 먼저
+    const bonus = near ? (star(s) < 99 ? 1.5 : 0) + hot * 1.5 : (99 - star(s)) * 10 + hot * 300;
     return { s, score: far - bonus - (s.image ? 0.4 : 0) };
   }).sort((a, b) => a.score - b.score || a.s.name.localeCompare(b.s.name, 'ko')).map((x) => x.s);
 }
 
-export function buildDay(spots, region, day, like, used = new Set()) {
+// must: 미리 고른 곳. later: 이 지역에서 앞으로 남은 날의 빈자리 수. 남은 자리 안에 고른 곳이 모두 들어가게 한다.
+export function buildDay(spots, region, day, like, used = new Set(), must = [], later = 0) {
   const stops = [];
-  let near = null;
+  let near = null, open = slotsFor(day, like).length;
+  const wish = (list) => list.slice().sort((a, b) => (near && a.lat && b.lat ? distanceKm(near, a) - distanceKm(near, b) : 0))[0];
+  must.forEach((m) => used.add(m.id));
   for (const slot of slotsFor(day, like)) {
     // 작은 시군은 어떤 종류의 장소가 없을 수 있다. 그때는 다른 종류로 빈 시간을 채운다.
-    const pick = [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => candidates(spots, cat, { near, used, featured: region.featured })[0]).find(Boolean);
+    const mine = wish(must.filter((m) => m.cat === slot.cat)) || (must.length >= open + later ? wish(must) : null);
+    open--;
+    if (mine) must.splice(must.indexOf(mine), 1);
+    const pick = mine || [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => candidates(spots, cat, { near, used, featured: region.featured })[0]).find(Boolean);
     if (!pick) continue;
     used.add(pick.id);
     if (pick.lat) near = pick;
     stops.push({ ...slot, cat: pick.cat, spot: pick });
   }
+  // 자리보다 많이 골랐으면 마지막 날 뒤에 이어 붙인다.
+  if (!later) for (const m of must.splice(0)) stops.push({ cat: m.cat, time: `${String(Math.min(22, Number((stops.at(-1)?.time || '08:00').slice(0, 2)) + 2)).padStart(2, '0')}:00`, spot: m });
   return stops;
 }
 

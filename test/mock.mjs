@@ -16,7 +16,7 @@ function tour(q) {
 const market = Array.from({ length: 3 }, (_, i) => ({ 가맹점명: `상점${i}`, '소속 시장명(또는 상점가)': '전주남부시장', 소재지: `전북특별자치도 전주시 완산구 풍남문2길 ${i}`, '지류형 가맹 여부': 'Y', '디지털형 가맹 여부': 'N' }));
 const route = [['S1', 1], ['S9', 2], ['S2', 3]];
 export const seen = [], REST = 'rest-secret';
-const blog = (q) => ({ documents: q === '없는집' ? [] : [{ title: `<b>${q}</b> 다녀왔어요`, contents: '국물이 &quot;진해요&quot; <b>추천</b>', url: 'https://blog.test/1', blogname: '맛집일기', thumbnail: 'http://img.test/a.jpg', datetime: '2026-11-02T10:00:00.000+09:00' }, { title: '다른 가게', contents: '상관없는 글', url: 'https://blog.test/2', blogname: 'x', thumbnail: '', datetime: '' }, { title: q, contents: '', url: 'javascript:alert(1)', blogname: 'y', thumbnail: '', datetime: '' }] });
+const blog = (q) => ({ meta: { total_count: 1234 }, documents: q === '없는집' ? [] : [{ title: `<b>${q}</b> 다녀왔어요`, contents: '국물이 &quot;진해요&quot; <b>추천</b>', url: 'https://blog.test/1', blogname: '맛집일기', thumbnail: 'http://img.test/a.jpg', datetime: '2026-11-02T10:00:00.000+09:00' }, { title: '다른 가게', contents: '상관없는 글', url: 'https://blog.test/2', blogname: 'x', thumbnail: '', datetime: '' }, { title: q, contents: '', url: 'javascript:alert(1)', blogname: 'y', thumbnail: '', datetime: '' }] });
 export const mock = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://m'), q = u.searchParams, p = u.pathname; seen.push(p);
   const json = (o, c = 200) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
@@ -28,6 +28,7 @@ export const mock = http.createServer((req, res) => {
   if (p.endsWith('/detailImage2')) return json(wrap([1, 2].map((n) => ({ originimgurl: `http://tong.visitkorea.or.kr/${n}.jpg` })).concat({ originimgurl: 'https://evil.test/x.jpg' })));
   if (p.endsWith('/detailIntro2') && q.get('contentTypeId') === '12') return json(wrap([{ usetime: '09:00~18:00', restdate: '연중무휴', parking: '가능' }]));
   if (p.endsWith('/detailIntro2')) return json(wrap(q.get('contentTypeId') === '39' ? [{ contentid: q.get('contentId'), firstmenu: '비빔밥', treatmenu: '비빔밥<br>육회 &amp; 모주', opentimefood: '10:00~20:00<br />', restdatefood: '월요일', parkingfood: '' }] : []));
+  if (p.endsWith('/LocgoHubTarService1/areaBasedList1')) return process.env.MOCK_NO_HUB ? (res.writeHead(403), res.end('Forbidden')) : json(wrap(q.get('baseYm') === '202610' && q.get('signguCd') === '52111' ? [{ hubTatsCd: 'a1', hubTatsNm: '새로뜬정원', hubRank: '1', hubCtgryLclsNm: '관광지', hubCtgryMclsNm: '자연관광', signguNm: '전주시 완산구', hubBsicAdres: '전북특별자치도 전주시', mapX: '127.15', mapY: '35.81' }, { hubTatsCd: 'a2', hubTatsNm: '전주볼거리 3호', hubRank: '2', hubCtgryLclsNm: '관광지', signguNm: '전주시 완산구' }, { hubTatsCd: 'a3', hubTatsNm: '한옥호텔', hubRank: '3', hubCtgryLclsNm: '숙박', mapX: '127.15', mapY: '35.81' }] : []));
   if (p.endsWith('/getCrdntPrxmtSttnList')) return json(wrap([Number(q.get('gpsLati')) > 35.82 ? { nodeid: 'S2', citycode: 35010, nodenm: '도착정류소', gpslati: 35.845, gpslong: 127.12 } : { nodeid: 'S1', citycode: 35010, nodenm: '출발정류소', gpslati: 35.815, gpslong: 127.15 }]));
   if (p.endsWith('/getSttnThrghRouteList')) return json(wrap([{ routeid: 'R1', routeno: 79 }, { routeid: `only${q.get('nodeid')}`, routeno: 5 }]));
   if (p.endsWith('/getRouteAcctoThrghSttnList')) return json(wrap(route.map(([nodeid, nodeord]) => ({ nodeid, nodeord }))));

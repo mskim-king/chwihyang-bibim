@@ -4,6 +4,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadEnv, ROOT } from './lib/env.mjs';
 import { getSpots, getDetail } from './lib/tour.mjs';
+import { popularOf, withRanks } from './lib/popular.mjs';
 import { reviewsOf, restKey } from './lib/review.mjs';
 import { benefitsFor } from './lib/benefit.mjs';
 import { directBuses, nearby } from './lib/transport.mjs';
@@ -52,7 +53,12 @@ const api = {
     if (name.length < 2) throw new BadInput('장소 이름이 없습니다');
     return reviewsOf(r, name);
   },
-  'GET /api/spots': async (q) => getSpots(region(q)),
+  'GET /api/spots': async (q) => {
+    const r = region(q), out = await getSpots(r);
+    if (out.source !== 'live') return out;
+    const p = await popularOf(r);
+    return { ...out, spots: withRanks(out.spots, p, r), popular: p.ready ? p.month : null };
+  },
   'POST /api/benefits': async (q, req) => {
     const r = region(q), body = await readBody(req);
     if (!Array.isArray(body?.places)) throw new BadInput('장소 목록이 없습니다');

@@ -5,7 +5,7 @@ import { showMap, setPins, showPlaces, searchPlaces } from './kakaomap.js';
 import { samePlace } from './same.js';
 import { CHECKED, LINKS, PASS_SPOTS, PASS_MORE, STAY_DEALS, TOUR_CARD, HALF_TRIP, localOf, onnuriOf, passOf, passAdvice, saving, cardPaused } from './deals.js';
 import { buildDay, candidates, splitBudget, estimate, distanceKm, sightsOnWay } from './plan.js';
-import { EASE_CHECKED, desksOf, CALL_CENTER, CALL_TAXI } from './ease.js';
+import { EASE_CHECKED, RENTS, desksOf, CALL_CENTER, CALL_TAXI } from './ease.js';
 import { track, tracking, setTracking } from './track.js';
 
 const $app = document.getElementById('app'), $sheet = document.getElementById('sheet'), $live = document.getElementById('live');
@@ -379,13 +379,24 @@ function openEase() {
     h('h3', {}, `${r.name} 대여소`),
     desks.length ? desks.map((x) => h('div', { class: 'note' }, h('strong', {}, x.name), h('span', {}, x.text), x.road && h('span', {}, `전주시 완산구 ${x.road}`), x.tel && h('span', {}, tel(x.tel)),
       h('div', { class: 'row' }, ['in', 'out'].map((k) => { const has = day.some((y) => y.spot.id === `${x.id}-${k}`); return h('button', { class: 'small', disabled: has, onclick: (e) => put(e, x, k === 'in') }, has ? (k === 'in' ? '첫 코스에 넣음' : '마지막에 넣음') : k === 'in' ? '빌리고 출발하기' : '마지막에 돌려주기'); }))))
-      : h('p', {}, `${r.name}의 대여소는 아직 확인하지 못했어요. 관광안내 전화 `, tel('1330'), '에 물어보세요.'),
+      : h('p', {}, `${r.name}에는 여행지 밖에서 쓸 수 있다고 확인된 대여소가 없어요. 아래 관광지나 관광안내 전화 `, tel('1330'), '에 물어보세요.'),
     desks.length > 0 && h('p', { class: 'soft' }, '남은 대수와 돌려주는 시간은 가기 전에 확인해 주세요.'),
+    rentBox(region, day),
     h('h3', {}, '이날 코스의 편의시설'),
     known.length ? h('div', { class: 'row' }, known.map((x) => h('button', { class: 'small', onclick: () => { list.scrollIntoView({ block: 'nearest' }); easyFacts(list, region, twin(x.spot, region)?.id || x.spot.id); } }, x.spot.name))) : h('p', { class: 'soft' }, spotsBy[region]?.easyReady ? '이날 코스에는 편의시설 정보가 등록된 곳이 없어요. 장소마다 전화로 확인해 주세요.' : '장소별 편의시설 자료를 아직 연결하지 않았어요. 장소마다 전화로 확인해 주세요.'), list,
     h('h3', {}, '교통약자 콜택시'),
     h('div', { class: 'note' }, h('span', {}, `${r.name} `, tel(CALL_TAXI[region])), h('span', {}, '전북에 살지 않는 분: 광역이동지원센터 ', tel(CALL_CENTER)), h('span', {}, '휠체어를 탄 채로 탈 수 있는 차예요. 여행으로 잠시 온 분도 탈 수 있지만 서류 심사가 있어 며칠 전에 미리 등록해야 해요.')),
-    h('p', { class: 'src' }, `전주시, 투어전북, 전북광역이동지원센터 누리집에서 ${EASE_CHECKED}에 확인했어요.`));
+    h('p', { class: 'src' }, `전주시, 투어전북, 한국관광공사, 전북광역이동지원센터 자료를 ${EASE_CHECKED}에 확인했어요.`));
+}
+// 휠체어나 유모차를 갖춘 관광지. 이날 코스에 있는 곳, 가까운 곳 순서로 보여 준다.
+function rentBox(region, day) {
+  const spots = spotsBy[region]?.spots || [], stops = day.map((x) => x.spot).filter((x) => x.lat), box = h('div', { class: 'facts' });
+  const all = RENTS[region].map(([id, chair, baby]) => ({ p: spots.find((x) => x.id === id), chair, baby })).filter((x) => x.p)
+    .map((x) => ({ ...x, mine: day.some((y) => samePlace(y.spot, x.p)), far: Math.min(99, ...stops.map((y) => distanceKm(y, x.p))) })).sort((a, b) => b.mine - a.mine || a.far - b.far);
+  const paint = (n) => box.replaceChildren(...all.slice(0, n).map(({ p, chair, baby, mine, far }) => h('div', { class: 'note' }, h('strong', {}, p.name), h('span', {}, [chair && `휠체어 ${chair}`, baby && `유모차 ${baby}`].filter(Boolean).join(' / ')), !mine && far < 99 && h('span', {}, far < 0.05 ? '이날 코스 바로 옆' : `이날 코스에서 약 ${kmText(far)}`),
+    mine ? h('span', {}, h('b', {}, '이날 코스에 있어요')) : h('div', { class: 'row' }, inPlan(p) ? h('span', {}, '다른 날 코스에 있어요') : h('button', { class: 'small', onclick: () => addToDay(p) }, '코스에 넣기')))), ...(all.length > n ? [h('button', { class: 'small', onclick: () => paint(99) }, `${all.length - n}곳 더 보기`)] : []));
+  paint(4);
+  return all.length > 0 && [h('h3', {}, '빌려주는 관광지'), h('p', { class: 'soft' }, '그 관광지 안에서만 쓸 수 있는 곳도 있어요. 밖으로 가지고 나갈 수 있는지 물어보세요.'), box];
 }
 async function findDesk(region, desk) {
   const near = spotsBy[region]?.spots.find((x) => x.name.replace(/\s/g, '').includes(desk.near)), center = near || { lat: REGIONS[region].center[0], lng: REGIONS[region].center[1] };

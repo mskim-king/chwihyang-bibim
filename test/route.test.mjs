@@ -6,7 +6,7 @@ import path from 'node:path';
 import { mock, KEY, REST, asked, seen } from './mock.mjs';
 import { readCar, readWalk, thin, routeOf } from '../lib/route.mjs';
 import { sightsOnWay, candidates, distanceKm } from '../public/plan.js';
-import { DESKS, CALL_TAXI } from '../public/ease.js';
+import { DESKS, RENTS, CALL_TAXI } from '../public/ease.js';
 import { REGIONS } from '../public/regions.js';
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'route-'));
@@ -77,5 +77,7 @@ test('휠체어로 다니면 편의시설 정보가 있는 곳을 먼저 고른�
 test('대여소와 콜택시 자료가 지역과 맞는다', () => {
   assert.deepEqual(Object.keys(CALL_TAXI).sort(), Object.keys(REGIONS).sort());
   const all = Object.entries(DESKS).flatMap(([r, l]) => l.map((x) => { assert.ok(REGIONS[r] && x.text && x.near && x.q); return x.id; })); assert.equal(new Set(all).size, all.length);
+  assert.deepEqual(Object.keys(RENTS).sort(), Object.keys(REGIONS).sort());
+  const ids = Object.values(RENTS).flat().map(([id, chair, baby]) => { assert.ok(/^\d+$/.test(id) && (chair || baby)); return id; }); assert.equal(new Set(ids).size, ids.length);
   assert.ok(distanceKm({ lat: 35.8, lng: 127.1 }, { lat: 35.8, lng: 127.1 }) === 0); assert.equal(typeof routeOf, 'function');
 });

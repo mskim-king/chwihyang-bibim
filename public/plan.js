@@ -50,7 +50,9 @@ export function buildDay(spots, region, day, like, used = new Set(), must = [], 
 }
 function lay(spots, region, day, like, used, must, later, { easy = false, slots = slotsFor(day, like) }, start) {
   const stops = [];
+  // 이미 고른 곳이 있는 날은 빈자리도 그 근처에서 채운다.
   let near = null, open = slots.length;
+  const home = !later && must.find((m) => m.lat) || null;
   const wish = (list) => list.slice().sort((a, b) => (near && a.lat && b.lat ? distanceKm(near, a) - distanceKm(near, b) : 0))[0];
   must.forEach((m) => used.add(m.id));
   for (const slot of slots) {
@@ -58,7 +60,7 @@ function lay(spots, region, day, like, used, must, later, { easy = false, slots 
     const mine = wish(must.filter((m) => m.cat === slot.cat)) || (must.length >= open + later ? wish(must) : null);
     open--;
     if (mine) must.splice(must.indexOf(mine), 1);
-    const pick = mine || [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => { const l = candidates(spots, cat, { near, used, featured: region.featured, easy }); return (!near && l[start]) || l[0]; }).find(Boolean);
+    const pick = mine || [slot.cat, ...['see', 'act', 'rest', 'eat', 'shop'].filter((c) => c !== slot.cat)].map((cat) => { const l = candidates(spots, cat, { near: near || home, used, featured: region.featured, easy }); return (!near && !home && l[start]) || l[0]; }).find(Boolean);
     if (!pick) continue;
     used.add(pick.id);
     if (pick.lat) near = pick;

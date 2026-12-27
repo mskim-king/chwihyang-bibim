@@ -64,6 +64,10 @@ test('멀리 돌아가는 코스 대신 가까이 묶이는 코스를 고른다'
   const day = buildDay(list, { featured: [] }, 0, ['eat', 'shop']); assert.equal(day[0].spot.id, '절');
   assert.ok(day.slice(1).every((x, i) => distanceKm(day[i].spot, x.spot) < 2));
 });
+test('고른 곳이 있는 날은 빈자리를 그 근처에서 채운다', () => {
+  const pick = [spot('시장', 'shop', 35.98, 126.71), spot('호떡', 'eat', 35.981, 126.711)], list = [...pick, spot('섬', 'see', 35.81, 126.41, { rank: 1, image: 'x' }), spot('철길', 'see', 35.982, 126.712), spot('섬카페', 'rest', 35.811, 126.41)];
+  const ids = buildDay(list, { featured: ['섬'] }, 0, ['act'], new Set(['시장', '호떡']), pick.slice(), 0).map((x) => x.spot.id); assert.equal(ids[0], '철길'); assert.ok(ids.includes('시장') && ids.includes('호떡'));
+});
 test('큰 체인점은 뒤로, 시장은 앞으로', () => {
   const list = [spot('카카오프렌즈 전주한옥마을점', 'shop', 35.8, 127.1, { rank: 1, image: 'x' }), spot('한지 가게', 'shop', 35.803, 127.1), spot('남부시장', 'shop', 35.805, 127.1)];
   assert.deepEqual(candidates(list, 'shop', { near: { lat: 35.8, lng: 127.1 } }).map((x) => x.id), ['남부시장', '한지 가게', '카카오프렌즈 전주한옥마을점']);

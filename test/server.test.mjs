@@ -137,7 +137,7 @@ test('축제: 날짜에 맞는 것만 보여 주고, 두 자료의 같은 축제
   const f = async (from, r = 'jeonju', days = 1) => (await json(`/api/festivals?region=${r}&from=${from}&days=${days}`)).body;
   const jan = await f('2027-01-05'); assert.equal(jan.now.length, 1); assert.equal(jan.now[0].id, '900'); assert.equal(jan.now[0].place, '경기전 앞'); assert.equal(jan.now[0].tel, '063-1');
   assert.deepEqual(jan.soon.map((x) => x.name), ['한옥 눈꽃축제']); assert.equal(jan.used.length, 0);
-  const may = await f('2027-05-25'); assert.equal(may.now.length, 0); assert.deepEqual(may.used.map((x) => [x.name, x.year]), [['전주단오축제', '2017']]);
+  const may = await f('2027-05-25'); assert.equal(may.now.length, 0); assert.equal(may.used.length, 0);
   assert.deepEqual((await f('2027-06-12')).used.map((x) => [x.name, x.year]), [['2026 전주단오', '2026']]);
   assert.equal((await f('2027-01-05', 'muju')).now.length, 0); assert.equal((await json('/api/festivals?region=jeonju&from=2027-13-99&days=1')).code, 400);
   assert.equal((await json('/api/place?region=jeonju&id=900')).body.found, true);

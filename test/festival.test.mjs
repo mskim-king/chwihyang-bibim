@@ -25,3 +25,8 @@ test('열리는 축제, 다가오는 축제, 지난 기록 사이에도 같은 �
   const dec = pickFestivals(all, [f('', '부안설숭어축제', '2017-12-08')], 'buan', '2026-12-08', 1);
   assert.deepEqual(names(dec.soon), ['변산해넘이축제']); assert.deepEqual(dec.used.map((x) => [x.name, x.year]), [['설숭어축제', '2025']]);
 });
+test('해마다 달이 바뀐 축제는 가장 최근 기록의 날짜로만 알린다', () => {
+  const all = mergeFestivals([f('1', '2026 부안단오', '2026-06-19', '2026-06-20')], []), old = [f('', '부안단오축제', '2017-05-30', '2017-05-31')];
+  assert.equal(pickFestivals(all, old, 'buan', '2027-05-28', 1).used.length, 0);
+  assert.deepEqual(pickFestivals(all, old, 'buan', '2027-06-15', 1).used.map((x) => [x.name, x.year]), [['2026 부안단오', '2026']]);
+});

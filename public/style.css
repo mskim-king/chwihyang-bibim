@@ -133,3 +133,9 @@ body::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { background: #6E
 .down { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: 44px; padding: 0 18px; border: 2px solid #fff; border-radius: 22px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 3px 12px rgb(29 42 68 / .35); z-index: 5; }
 .down[hidden] { display: none; }
 @media (max-width: 760px) { .in-streamlit .down { bottom: calc(60px + env(safe-area-inset-bottom)); } }
+
+/* 알뜰 여행 안내 */
+.tag.pass { background: #E3E9F5; color: #2B4A8B; }
+.how { margin: 0; padding-left: 24px; display: flex; flex-direction: column; gap: 6px; }
+.chip { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #EEF3F1; font-size: 15px; }
+.row .small { white-space: normal; }

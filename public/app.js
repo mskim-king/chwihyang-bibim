@@ -1103,7 +1103,7 @@ function checkView() {
   const run = async () => {
     try {
       const { at, items, kakao, search, blog } = await call('/api/check'), n = (v) => v.toLocaleString('ko-KR');
-      list.replaceChildren(h('li', {}, `${new Date(at).toTimeString().slice(0, 5)}에 확인한 결과예요. 하루 사용량을 아끼려고 10분에 한 번만 새로 확인해요.`), ...items.map((x) => h('li', {}, h('b', {}, `${x.ok ? '연결됨' : x.optional ? '연결 안 됨 (없어도 됨)' : '연결 안 됨'}: ${x.name}`), h('br'), x.detail, h('br'), `오늘 ${n(x.used)} / ${n(x.limit)}번 사용`, x.needsData && [h('br'), x.saved ? `받아 둔 자료: ${x.saved} 기준` : x.ok ? '자료를 받는 중이에요. 몇 분 뒤 다시 점검해 주세요' : '받아 둔 자료가 없어요'])),
+      list.replaceChildren(h('li', {}, `${new Date(at).toTimeString().slice(0, 5)}에 확인한 결과예요. 하루 사용량을 아끼려고 10분에 한 번만 새로 확인해요.`), ...items.map((x) => h('li', {}, h('b', {}, `${x.ok ? '연결됨' : x.optional ? '연결 안 됨 (없어도 됨)' : '연결 안 됨'}: ${x.name}`), h('br'), x.detail, x.limit && [h('br'), `오늘 ${n(x.used)} / ${n(x.limit)}번 사용`], x.needsData && [h('br'), x.saved ? `받아 둔 자료: ${x.saved} 기준` : x.ok ? '자료를 받는 중이에요. 몇 분 뒤 다시 점검해 주세요' : '받아 둔 자료가 없어요'])),
         h('li', {}, h('b', {}, '카카오 장소 검색'), h('br'), `오늘 ${n(search.day)} / ${n(search.dayLimit)}번, 이번 달 ${n(search.month)} / ${n(search.monthLimit)}번 사용`),
         h('li', {}, h('b', {}, '블로그 후기 검색'), h('br'), `오늘 ${n(blog.day)} / ${n(blog.dayLimit)}번 사용`),
         h('li', {}, h('b', {}, '카카오 실제 지도'), h('br'), `오늘 ${n(kakao.day)} / ${n(kakao.dayLimit)}번, 이번 달 ${n(kakao.month)} / ${n(kakao.monthLimit)}번 사용`));

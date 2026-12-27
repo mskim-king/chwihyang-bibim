@@ -144,7 +144,10 @@ def status() -> dict:
         half = secret("SUPABASE_URL") or secret("SUPABASE_KEY")
         out = {"ok": False, "detail": "SUPABASE_URL 이나 SUPABASE_KEY 가 빠졌거나 모양이 다릅니다" if half else "연결하지 않음. 앱 안의 파일에 적고 있습니다"}
     elif not key.startswith(("sb_secret_", "eyJ")):
-        out = {"ok": False, "detail": "비밀 키가 아닙니다. sb_secret_ 로 시작하는 키를 넣으세요"}
+        kind = "공개 키(sb_publishable_)를 넣었습니다" if key.startswith("sb_publishable_") else "계정용 토큰(sbp_)을 넣었습니다" if key.startswith("sbp_") else "키 모양이 다릅니다. 데이터베이스 비밀번호나 키 이름을 넣지 않았는지 보세요"
+        out = {"ok": False, "detail": f"{kind}. 비밀 키(sb_secret_로 시작)가 필요합니다"}
+    elif "..." in key or "•" in key or "*" in key:
+        out = {"ok": False, "detail": "가려진 키를 그대로 복사했습니다. 눈 모양이나 복사 버튼을 눌러 전체 키를 넣으세요"}
     else:
         try:
             got = ask_store(url, key, "?select=at&order=id.desc&limit=1")

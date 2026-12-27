@@ -29,12 +29,18 @@ test('말로 쓴 부탁에서 아는 값만 읽는다', async () => {
   assert.deepEqual(body, { region: 'jeonju', stay: 2, budget: 47000, like: ['eat', 'rest'], easy: true, avoid: '매운 것', wish: '', understood: '부모님과 천천히 걷는 여행이군요.' });
   assert.equal((await post('/api/ai-read', { text: ' ' })).code, 400);
 });
+test('AI 가 지역을 놓쳐도 글에 있는 시군 이름을 읽는다', async () => {
+  const { cleanRead } = await import('../lib/ai.mjs');
+  assert.equal(cleanRead({ region: null }, '아이와 군산 1박 2일').region, 'gunsan'); assert.equal(cleanRead({ region: '남원' }).region, 'namwon'); assert.equal(cleanRead({}, '전주와 익산').region, null); assert.equal(cleanRead({}, '전주비빔밥 먹고 싶어').region, null); assert.equal(cleanRead({ region: '__proto__' }).region, null);
+});
 test('AI 는 목록에 있는 곳만 고르고, 그날 쉬는 식당은 후보에 없다', async () => {
   const { body } = await post('/api/ai-pick?region=jeonju', { dates: ['2026-12-28', '2026-12-29'], like: ['eat'], budget: 50000, note: '조용하게', people: [{ name: '나', like: ['eat'], note: '' }, { name: '친구<b>', like: ['shop'], note: '걷기 싫어요' }] });
   assert.equal(body.days.length, 2); const ids = body.days.flat().map((x) => x.id); assert.ok(!ids.includes('ghost')); assert.equal(new Set(ids).size, ids.length); assert.ok(!body.days[0][0].why.includes('<'));
-  assert.equal(body.deal.length, 2);
+  assert.equal(body.deal.length, 2); assert.match(body.deal[1].text, /양보한 점/); assert.ok(body.days.flat().every((x) => !x.why.includes('맵지'))); // 확인할 수 없는 말은 지운다.
   const sent = talks.at(-1).data.places; assert.ok(sent.length > 10 && sent.filter((x) => x.kind === 'eat' && x.menu).every((x) => x.closedDay?.includes(1)));
   assert.ok(!body.days[0].some((x) => sent.find((y) => y.id === x.id).closedDay?.includes(1))); // 월요일에 쉬는 곳은 첫날에 넣지 않는다.
+  const act = (await post('/api/ai-pick?region=jeonju', { dates: ['2026-12-29'], like: [], people: [{ name: '가', like: ['see'] }, { name: '나', like: ['act'] }] })).body;
+  assert.ok(act.days[0].some((x) => x.why.includes('나의 취향'))); assert.equal(act.days[0].length, 4);
   assert.equal((await post('/api/ai-pick?region=jeonju', { dates: ['x'] })).code, 400);
 });
 test('AI 키는 답이나 오류에 나오지 않는다', async () => {
@@ -44,7 +50,7 @@ test('AI 키는 답이나 오류에 나오지 않는다', async () => {
 });
 test('영문 정보는 한글 이름이 같을 때만 짝짓는다', async () => {
   const { body } = await post('/api/english?region=jeonju', { places: [{ id: '1', name: '볼거리 2호', lat: 35.819, lng: 127.154 }, { id: '2', name: '볼거리 3호', lat: 35.819, lng: 127.154 }] });
-  assert.equal(body.ready, true); assert.equal(body.items[0].title, 'Sight No. 2'); assert.equal(body.items[1].title, undefined);
+  assert.equal(body.ready, true); assert.equal(body.items[0].title, 'Sight No. 2'); assert.equal(body.items[1].title, 'Place 1'); assert.equal(body.items[1].ai, true); assert.equal(body.items[0].ai, undefined);
 });
 test('코스를 주소로 바꿨다가 그대로 되돌리고, 이상한 주소는 막는다', () => {
   const st = { region: 'jeonju', stay: 2, near: 'iksan', date: '2026-12-28', budget: 50000, like: ['eat', 'shop'], easy: true, plan: [[{ cat: 'see', spot: { id: '126', name: '경기전' } }, { cat: 'eat', spot: { id: 'k1', name: '우리집 <밥상>', lat: 35.81, lng: 127.15, addr: '전주시', tel: '063-1' } }], [{ cat: 'rest', spot: { id: '127' } }]] };

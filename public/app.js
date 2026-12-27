@@ -164,7 +164,7 @@ function askView() {
       if (st.step !== 'ask') return;
       const region = x.region || st.region;
       Object.assign(st, { region, near: region === st.region ? st.near : REGIONS[region].near[0], stay: x.stay || st.stay, budget: x.budget || st.budget, like: x.like.length ? x.like : st.like, easy: x.easy || st.easy, plan: null, day: 0 }); save();
-      status.replaceChildren(h('span', {}, x.understood || '이렇게 이해했어요'), h('br'), h('b', {}, `${REGIONS[region].name}, ${STAY[st.stay - 1]}, 하루 ${won(st.budget)}, ${st.like.map((k) => CATS[k].name).join(' > ') || '취향 없음'}${st.easy ? ', 편한 길' : ''}`), h('br'), 'AI가 장소를 고르고 있어요. 20초쯤 걸려요.');
+      status.replaceChildren(h('span', {}, x.understood || '이렇게 이해했어요'), h('br'), !x.region ? `지역을 말하지 않아 지금 고른 ${REGIONS[region].name}에서 찾아요. ` : '', h('b', {}, `${REGIONS[region].name}, ${STAY[st.stay - 1]}, 하루 ${won(st.budget)}, ${st.like.map((k) => CATS[k].name).join(' > ') || '취향 없음'}${st.easy ? ', 편한 길' : ''}`), h('br'), 'AI가 장소를 고르고 있어요. 20초쯤 걸려요.');
       await aiPlan({ note: [t, x.wish].filter(Boolean).join(' / '), avoid: x.avoid });
     } catch (err) { b.disabled = false; status.textContent = err.message; }
   };
@@ -209,7 +209,7 @@ function aiBox() {
   const a = st.ai; if (!a) return null;
   const stops = st.plan.flat().filter((x) => !x.spot.desk), day = st.plan[st.day].filter((x) => !x.spot.desk);
   return h('div', { class: 'note ai' }, h('strong', {}, a.people?.length ? '일행 취향 조율 결과' : 'AI가 짠 코스'), a.summary && h('span', {}, a.summary),
-    (a.people || []).map((p, i) => h('span', {}, h('b', {}, `${p.name}: `), `좋아하는 종류 ${stops.length}곳 중 ${matches(p, stops)}곳, 이날은 ${matches(p, day)}곳`, a.deal?.[i]?.text && [h('br'), a.deal[i].text])),
+    (a.people || []).map((p, i) => h('span', {}, h('b', {}, `${p.name}: `), `좋아하는 종류 ${stops.length}곳 중 ${matches(p, stops)}곳, 이날은 ${matches(p, day)}곳`, h('br'), `맞춘 곳: ${stops.filter((x) => p.like.includes(x.cat)).slice(0, 4).map((x) => x.spot.name.replace(/\s*[[(].*$/, '')).join(', ') || '없음'}`, a.deal?.[i]?.text && [h('br'), a.deal[i].text])),
     h('span', { class: 'when' }, a.by === 'ai' ? 'AI가 쓴 설명이라 틀릴 수 있어요. 장소는 관광공사 자료예요.' : '저마다 고른 순서에 점수를 매겨 맞췄어요.'));
 }
 
@@ -440,7 +440,7 @@ async function english(box) {
       ready ||= r.ready; note = r.note || note; r.items.forEach((x) => { got[x.id] = { ...x, region: k }; });
     }
     if (!ready) return box.replaceChildren(h('p', { class: 'soft' }, `영문 관광정보를 아직 연결하지 않았어요. ${note || ''}`));
-    box.replaceChildren(...st.plan.map((d, i) => h('div', { class: 'note', lang: 'en' }, h('strong', {}, `Day ${i + 1}, ${dateOfDay(i)}`), d.map((x) => { const e = got[x.spot.id], more = h('span', {}); return h('div', {}, h('b', {}, `${x.time} ${e?.title || x.spot.name}`), h('br'), h('span', {}, `${TYPE[x.cat]}${e?.addr ? `, ${e.addr}` : ''}`), e?.eng ? [h('br'), h('span', { lang: 'ko' }, x.spot.name), ' ', h('button', { class: 'small', onclick: async (ev) => { ev.currentTarget.remove(); more.textContent = 'Loading'; more.textContent = await call(`/api/english-place?region=${e.region}&id=${e.eng}`).then((r) => r.about || 'No description yet.').catch(() => 'Could not load.'); } }, 'About'), more] : [h('br'), h('span', { class: 'when' }, 'No official English page. Show this Korean name to a driver.')]); }))), h('p', { class: 'src' }, 'Source: Korea Tourism Organization'));
+    box.replaceChildren(...st.plan.map((d, i) => h('div', { class: 'note', lang: 'en' }, h('strong', {}, `Day ${i + 1}, ${dateOfDay(i)}`), d.map((x) => { const e = got[x.spot.id], more = h('span', {}); return h('div', {}, h('b', {}, `${x.time} ${e?.title || x.spot.name}`), h('br'), h('span', {}, `${TYPE[x.cat]}${e?.addr ? `, ${e.addr}` : ''}`), e?.eng ? [h('br'), h('span', { lang: 'ko' }, x.spot.name), ' ', h('button', { class: 'small', onclick: async (ev) => { ev.currentTarget.remove(); more.textContent = 'Loading'; more.textContent = await call(`/api/english-place?region=${e.region}&id=${e.eng}`).then((r) => r.about || 'No description yet.').catch(() => 'Could not load.'); } }, 'About'), more] : [h('br'), e?.title && [h('span', { lang: 'ko' }, x.spot.name), h('br')], h('span', { class: 'when' }, `${e?.title ? 'Unofficial name translated by AI. ' : ''}Show the Korean name to a driver.`)]); }))), h('p', { class: 'src' }, 'Source: Korea Tourism Organization'));
   } catch (e) { box.replaceChildren(h('p', { class: 'soft' }, e.message)); }
 }
 // 친구가 보낸 코스. 열지 말지 묻고, 열기 전에는 내 코스를 건드리지 않는다.

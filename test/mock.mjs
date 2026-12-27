@@ -28,8 +28,8 @@ export const mock = http.createServer((req, res) => {
       if (req.headers.authorization !== 'Bearer ai-secret') return json({ error: 'bad' }, 401);
       const b = JSON.parse(raw), data = JSON.parse(b.messages[1].content); talks.push({ body: b, data });
       const say = (o) => json({ choices: [{ message: { content: '```json\n' + JSON.stringify(o) + '\n```' } }] });
-      if (data.places) { const by = (k) => data.places.filter((x) => x.kind === k).map((x) => x.id), [s, e, m, r] = ['see', 'eat', 'shop', 'rest'].map(by); return say({ days: data.dates.map((_, d) => [{ id: s[d], why: '가깝고 유명해요 <b>' }, { id: e[d], why: '대표 메뉴가 있어요' }, { id: m[d], why: '지역 시장' }, { id: r[d], why: '쉬기 좋아요' }, { id: 'ghost', why: '없는 곳' }, { id: s[0], why: '중복' }]), summary: '천천히 걷는 코스예요', deal: data.people.map((x) => `${x.name}님은 시장을 얻었어요`) }); }
-      return say({ region: 'jeonju', days: 2, budget: 47300, like: ['eat', 'hack', 'rest'], easy: true, avoid: '매운 것', wish: '', understood: '부모님과 천천히 걷는 여행이군요.' });
+      if (data.places) { const by = (k) => data.places.filter((x) => x.kind === k).map((x) => x.id), [s, e, m, r] = ['see', 'eat', 'shop', 'rest'].map(by); return say({ days: data.dates.map((_, d) => [{ id: s[d], why: '가깝고 유명해요 <b>' }, { id: e[d], why: '맵지 않은 비빔밥이 있어요' }, { id: m[d], why: '지역 시장' }, { id: r[d], why: '쉬기 좋아요' }, { id: 'ghost', why: '없는 곳' }, { id: s[0], why: '중복' }]), summary: '천천히 걷는 코스예요', give: data.people.map((x) => ({ name: x.name, text: '이동을 조금 더 해요' })) }); }
+      return say(data.names ? { names: data.names.map((_, i) => `Place ${i + 1}`) } : { region: '전주', days: 2, budget: 47300, like: ['eat', 'hack', 'rest'], easy: true, avoid: '매운 것', wish: '', understood: '부모님과 천천히 걷는 여행이군요.' });
     });
     return;
   }

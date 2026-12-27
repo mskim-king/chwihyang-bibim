@@ -72,6 +72,9 @@ def example() -> list[dict]:
         for a, b in zip(plan[0]["stops"], plan[0]["stops"][1:]):
             rows.append({"type": "move", "trip": trip, "region": region, "from": a["name"], "to": b["name"], "mode": pick.choices(list(MODES), [5, 2, 4, 1, 1])[0], "at": at})
             rows.append({"type": "bus", "region": region, "from": a["name"], "to": b["name"], "found": pick.random() < (0.8 if region == "jeonju" else 0.45), "at": at})
+        rows.append({"type": "pay", "trip": trip, "region": region, "at": at, "stops": [{"name": n, "ok": ok, "won": w} for n, ok, w in pick.sample([("예시 국밥집", True, 14000), ("예시 찻집", False, 9000), ("예시 빵집", True, 8000), ("예시 한정식", False, 25000), ("예시 공예점", False, 18000)], 3)]})
+        if n % 4 == 0:
+            rows.append({"type": "stamp", "region": region, "at": at})
         rows.append({"type": "use", "region": region, "what": pick.choice(list(USES)), "at": at})
         if n % 2:
             origin = pick.choices(list(ORIGINS), [40, 14, 8, 12, 12, 7, 7])[0]
@@ -92,7 +95,33 @@ def split(rows: list[dict]) -> tuple[list, list, list]:
 
 def extra(rows: list[dict]) -> dict:
     """오는 길 찾기(reach), 고른 차(ride), 시내버스 찾기(bus)"""
-    return {k: [r for r in rows if r.get("type") == k] for k in ("reach", "ride", "bus")}
+    return {k: [r for r in rows if r.get("type") == k] for k in ("reach", "ride", "bus", "pay", "stamp")}
+
+
+def pay_of(pays: list[dict]) -> tuple[dict, list[dict]]:
+    """지역화폐를 쓸 수 있는 곳의 비중과, 많이 담겼는데 가맹점 목록에 없는 곳. 같은 코스를 고쳤으면 마지막 것만 센다."""
+    last = {}
+    for p in sorted(pays, key=lambda p: str(p.get("at", ""))):
+        last[p["trip"], p["region"]] = p
+    stops = [(p["region"], s) for p in last.values() for s in p["stops"]]
+    total = {"all": len(stops), "ok": sum(s["ok"] for _, s in stops), "won": sum(s["won"] for _, s in stops), "ok_won": sum(s["won"] for _, s in stops if s["ok"]), "region": {}}
+    for r, s in stops:
+        x = total["region"].setdefault(r, [0, 0])
+        x[0] += 1
+        x[1] += s["ok"]
+    gap = {}
+    for r, s in stops:
+        if not s["ok"]:
+            x = gap.setdefault((r, s["name"]), [0, 0])
+            x[0] += 1
+            x[1] += s["won"]
+    return total, [{"region": r, "name": n, "count": c, "won": w} for (r, n), (c, w) in sorted(gap.items(), key=lambda x: (-x[1][0], -x[1][1]))]
+
+
+def refund_plan(people: int, spend: int, rate: int, cap: int) -> dict:
+    """여행비를 지역화폐로 돌려줄 때 드는 돈. 한 사람이 쓰는 돈이 모두 같다고 본 어림이다."""
+    each = min(spend * rate // 100, cap)
+    return {"each": each, "budget": each * people, "spend": spend * people, "ratio": spend / each if each else 0}
 
 
 def lost_of(bus: list[dict]) -> list[tuple]:
@@ -226,13 +255,13 @@ def show(ask=None) -> None:
     places = Counter(s["name"] for t in trips for d in t["days"] if not region or d["region"] == region for s in d["stops"] if s["name"] not in HIDE).most_common()
     area, daily = REGIONS[region] if region else "전북 전체", by_day(trips, days, now)
     span = f"{now - timedelta(days=days):%Y-%m-%d} ~ {now:%Y-%m-%d} ({term})" if days else f"{min((t['at'][:10] for t in trips), default=f'{now:%Y-%m-%d}')} ~ {now:%Y-%m-%d} (전체)"
-    st.download_button("엑셀 보고서 받기", report.build(trips, moves, uses, pairs, places, span, area, now, sample, more, daily, lost) if n else b"", f"{'예시_' if sample else ''}취향비빔_이용분석_{area.replace(' ', '')}_{now:%Y%m%d}.xlsx",
-                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary", icon=":material/download:", disabled=not n, on_click="ignore", help="지금 고른 기간과 지역으로 만들어요. 요약, 지역, 날짜와 취향, 동선, 교통, 코스 목록, 정책 참고가 들어 있어요.")
+    st.download_button("엑셀 보고서 받기", report.build(trips, moves, uses, pairs, places, span, area, now, sample, more, daily, lost, pay_of(more["pay"])) if n else b"", f"{'예시_' if sample else ''}취향비빔_이용분석_{area.replace(' ', '')}_{now:%Y%m%d}.xlsx",
+                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", type="primary", icon=":material/download:", disabled=not n, on_click="ignore", help="지금 고른 기간과 지역으로 만들어요. 요약, 지역, 날짜와 취향, 동선, 교통, 지역화폐, 코스 목록, 정책 참고가 들어 있어요.")
     with st.container():
         if not n:
             st.caption("이 기간에 만든 코스가 없어 보고서를 만들 수 없어요.")
 
-    look, flow, ride, listing, plan, care = st.tabs(["한눈에 보기", "관광 동선", "교통", "코스 목록", "정책 참고", "운영"])
+    look, flow, ride, coin, listing, plan, care = st.tabs(["한눈에 보기", "관광 동선", "교통", "지역화폐", "코스 목록", "정책 참고", "운영"])
     with look:
         st.markdown("**날짜별 만든 코스**" if not daily or len(daily[0][0]) > 7 else "**달마다 만든 코스**")
         columns(daily, "날짜", "코스")
@@ -287,6 +316,8 @@ def show(ask=None) -> None:
             st.markdown("**바로 오는 기차나 버스가 없던 곳**")
             table(pd.DataFrame([(*k, v) for k, v in blocked], columns=["가려던 지역", "출발지", "횟수"]), min(400, 40 + 35 * len(blocked)))
         st.caption("공공 시간표와 노선 자료에서 찾지 못한 횟수예요. 자료에 빠진 노선도 있으니, 실제로 버스가 없는지는 따로 확인하세요.")
+    with coin:
+        currency(more, n, money)
     with listing:
         table(pd.DataFrame([{"만든 때": t["at"][:16].replace("T", " "), "지역": REGIONS[t["region"]], "여행 날짜": t.get("date") or "", "기간": STAY[t["stay"]], "하루 예산(원)": t.get("budget"), "취향 순서": ", ".join(CATS[k] for k in t["like"]), "휠체어·유모차": "예" if t["easy"] else "",
                              "코스": " / ".join(f"{i + 1}일 {REGIONS[d['region']]}: " + " → ".join(s["name"] for s in d["stops"]) for i, d in enumerate(t["days"]))} for t in sorted(trips, key=lambda t: t["at"], reverse=True)[:500]], columns=["만든 때", "지역", "여행 날짜", "기간", "하루 예산(원)", "취향 순서", "휠체어·유모차", "코스"]))
@@ -303,6 +334,42 @@ def show(ask=None) -> None:
     if st.button("나가기"):
         st.session_state.pop("admin", None)
         st.rerun()
+
+
+def currency(more: dict, n: int, money: list[int]) -> None:
+    """지역화폐: 쓸 수 있는 곳의 비중, 가맹을 권할 곳, 도장, 여행비 환급 예산 어림"""
+    total, gap = pay_of(more["pay"])
+    c = st.columns(3)
+    c[0].metric("지역화폐 되는 가게", f"{total['ok'] / total['all']:.0%}" if total["all"] else "-", help="코스에 담긴 음식점과 상점 가운데 가맹점 목록에서 찾은 비율이에요.")
+    c[1].metric("쓸 수 있는 예산", f"{total['ok_won']:,}원" if total["all"] else "-", help="이용자가 나눠 둔 예산이에요. 실제로 쓴 돈이 아니에요.")
+    c[2].metric("고명 도장", f"{len(more['stamp']):,}개", help="이용자가 지역화폐를 썼다고 직접 누른 횟수예요. 결제를 확인한 값이 아니에요.")
+    st.markdown("**가맹을 권할 만한 곳**")
+    if gap:
+        table(pd.DataFrame([{"지역": REGIONS[g["region"]], "가게": g["name"], "담긴 코스": g["count"], "나눠 둔 예산(원)": g["won"]} for g in gap[:200]]), min(400, 40 + 35 * len(gap)))
+    else:
+        st.caption("아직 기록이 없어요")
+    st.caption("코스에 담겼지만 가맹점 목록에서 찾지 못한 음식점과 상점이에요. 이름이나 주소가 다르게 적혀 못 찾았거나, 매출이 커서 가맹할 수 없는 곳도 있으니 시군에서 먼저 확인하세요. 시장은 가게마다 달라 뺐어요.")
+    left, right = st.columns(2)
+    with left:
+        st.markdown("**시군별 지역화폐 되는 가게 비율**")
+        rows = sorted(((REGIONS[k], ok / a, a) for k, (a, ok) in total["region"].items()), key=lambda x: x[1])
+        if rows:
+            table(pd.DataFrame([{"지역": r, "비율": f"{v:.0%}", "살펴본 가게": a} for r, v, a in rows]), min(400, 40 + 35 * len(rows)))
+        else:
+            st.caption("아직 기록이 없어요")
+    with right:
+        st.markdown("**고명 도장을 찍은 시군**")
+        bars([(REGIONS[k], v) for k, v in Counter(s["region"] for s in more["stamp"]).most_common()], "지역", "개")
+    st.markdown("**여행비 환급을 한다면**")
+    st.write("쓴 돈의 일부를 지역화폐로 돌려줄 때 필요한 예산을 어림해요. 숫자를 바꿔 보세요.")
+    a, b, c, d = st.columns(4)
+    people = a.number_input("참여 인원(명)", 10, 1_000_000, 1000, 100)
+    spend = b.number_input("한 사람이 쓰는 돈(원)", 10_000, 2_000_000, max(10_000, int(median(money))) if money else 100_000, 10_000)
+    rate = c.number_input("돌려주는 비율(%)", 5, 100, 50, 5)
+    cap = d.number_input("한 사람 한도(원)", 10_000, 500_000, 100_000, 10_000)
+    x = refund_plan(int(people), int(spend), int(rate), int(cap))
+    st.write(f"한 사람에게 **{x['each']:,}원**, 모두 **{x['budget']:,}원**이 필요해요. 이 인원이 쓰는 돈은 **{x['spend']:,}원**으로, 돌려주는 돈의 {x['ratio']:.1f}배예요.")
+    st.caption("운영비는 뺐고, 환급이 없어도 왔을 사람의 소비까지 들어 있어 늘어난 소비로 보면 안 돼요. 참고: 고창군은 2026년 8월 26일까지 정산을 마친 6,400여 명에게 약 5억 3천만 원을 지급했다고 밝혔어요.")
 
 
 def real_day(v) -> bool:

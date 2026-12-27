@@ -45,6 +45,12 @@ def ideas(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tu
     if len(bus) >= ENOUGH and len(lost) / len(bus) >= 0.3:
         top = [x for x in Counter((REGIONS[b["region"]], b["from"], b["to"]) for b in lost if b["from"] not in HIDE and b["to"] not in HIDE).most_common(1)]
         out.append(("시내버스가 닿지 않는 구간", f"시내버스를 {len(bus)}번 찾았고, {len(lost) / len(bus):.0%}는 한 번에 가는 버스가 없었습니다." + (f" 가장 많은 구간은 {top[0][0][0]} {top[0][0][1]} → {top[0][0][2]}({top[0][1]}번)입니다." if top else ""), "관광지를 잇는 순환버스나 수요응답형 버스의 노선을 정할 때 참고할 수 있습니다."))
+    last = {(p["trip"], p["region"]): p for p in sorted(more.get("pay", []), key=lambda p: str(p.get("at", "")))}
+    shops = [(p["region"], s) for p in last.values() for s in p["stops"]]
+    out_of = Counter((REGIONS[r], s["name"]) for r, s in shops if not s["ok"]).most_common(1)
+    if len(shops) >= ENOUGH and out_of and sum(not s["ok"] for _, s in shops) / len(shops) >= 0.3:
+        (r, name), v = out_of[0]
+        out.append(("지역화폐 가맹점 늘리기", f"코스에 담긴 음식점과 상점의 {sum(not s['ok'] for _, s in shops) / len(shops):.0%}는 가맹점 목록에서 찾지 못했습니다. 가장 많이 담긴 곳은 {r} {name}({v}번)입니다.", "가맹 대상인지 확인한 뒤, 관광객이 많이 고르는 가게부터 가맹을 권하는 방안을 검토할 수 있습니다."))
     came = Counter(r["from"] for r in reach)
     if len(reach) >= ENOUGH:
         k, v = came.most_common(1)[0]

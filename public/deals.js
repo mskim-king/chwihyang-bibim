@@ -9,17 +9,17 @@ export const LOCAL = {
   jeonju: { name: '전주사랑상품권', app: '전주사랑상품권', 2026: { rate: 10, limit: 30 }, 2027: { rate: 11, limit: 20, how: '충전할 때 1%, 결제하면 10%를 돌려받아요' } },
   iksan: { name: '익산 다이로움', app: '익산 다이로움', 2026: { rate: 10, limit: 60 }, 2027: { rate: 13, limit: 50, how: '예산이 떨어지면 할인이 끝나요' } },
   gunsan: { name: '군산사랑상품권', app: CHAK, 2026: { rate: 10 }, 2027: { rate: 11, limit: 50, how: '2027년분은 1월 4일부터 팔아요', from: '2027-01-04' } },
-  jeongeup: { name: '정읍사랑상품권', app: CHAK },
+  jeongeup: { name: '정읍사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
   namwon: { name: '남원사랑상품권', app: CHAK, 2026: { rate: 12, how: '살 때 10% 할인, 결제하면 2%를 돌려받아요' }, 2027: { rate: 14, how: '살 때 10% 할인, 결제하면 4%를 돌려받아요' } },
-  gimje: { name: '김제사랑상품권', app: HOME },
-  wanju: { name: '완주사랑상품권', app: CHAK },
-  jinan: { name: '진안고원행복상품권', app: CHAK },
-  muju: { name: '무주사랑상품권', app: CHAK, 2027: { rate: 15, limit: 100, how: '살 때 바로 15%를 깎아 줘요' } },
-  jangsu: { name: '장수사랑상품권', app: CHAK, 2027: { rate: 14 } },
-  imsil: { name: '임실사랑상품권', app: CHAK },
-  sunchang: { name: '순창사랑상품권', app: CHAK },
-  gochang: { name: '고창사랑상품권', app: HOME, 2026: { rate: null, how: '올해는 평소 최대 12%까지 할인한다고 발표했어요' } },
-  buan: { name: '부안사랑상품권', app: HOME },
+  gimje: { name: '김제사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
+  wanju: { name: '완주사랑상품권', app: CHAK, 2026: { rate: 10, how: '2026년 11월 전북도 발표 기준이에요' } },
+  jinan: { name: '진안고원행복상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
+  muju: { name: '무주사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: 15, limit: 100, how: '살 때 바로 15%를 깎아 줘요' } },
+  jangsu: { name: '장수사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: 14 } },
+  imsil: { name: '임실사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
+  sunchang: { name: '순창사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
+  gochang: { name: '고창사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
+  buan: { name: '부안사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
 };
 export function localOf(region, date) {
   const x = LOCAL[region], y = x[date.slice(0, 4)];
@@ -76,7 +76,10 @@ export const saving = (rate, amounts) => (rate ? Math.floor(amounts.reduce((a, b
 export const TOUR_CARD = ['gimje', 'namwon', 'gochang', 'muju', 'sunchang', 'imsil'];
 // 관광주민증은 새 서비스로 옮기느라 2027년 1월 6일 저녁부터 8일쯤까지 멈춘다.
 export const cardPaused = (date) => date >= '2027-01-06' && date <= '2027-01-08';
-export const HALF_TRIP = { gochang: '올해 여행비의 절반을 고창사랑상품권으로 돌려준 곳이에요(한 사람 최대 10만 원, 여행 전 신청). 2027년 참여 지역은 아직 발표되지 않았어요. 떠나기 전에 고창군 누리집에서 신청을 받는지 확인하세요.' };
+// 여행비 일부를 지역화폐로 돌려주는 사업. year 는 조건을 확인한 해. 다음 해 모집이 발표되면 여기만 고친다.
+export const REFUND = {
+  gochang: { name: '고창반띵여행', year: 2026, rate: 50, max: 100000, young: { rate: 70, max: 140000 }, sights: 2, use: '고창 가맹점과 온라인 고창마켓', where: '고창군 누리집' },
+};
 // 숙박 할인. on 은 지금 쓸 수 있는 달(없으면 새 일정이 나와야 한다).
 export const STAY_DEALS = [
   { name: '숙박세일 페스타', text: '여행 예약 앱에서 할인권을 받아요. 2026년에는 1박 2만~3만 원, 2박 이상 5만~7만 원을 깎아 줬어요. 봄, 여름, 가을에 나왔고 2027년 일정은 아직 확인되지 않았어요.', link: 'https://ktostay.visitkorea.or.kr', label: '할인권 일정 보기' },

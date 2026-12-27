@@ -18,7 +18,7 @@ FONT = "맑은 고딕"
 FEW = 30  # 이보다 적으면 경향으로 보기 어렵다고 알린다.
 
 
-def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tuple], places: list[tuple], period: str, area: str, now: datetime, sample: bool = False, more: dict | None = None, daily: list[tuple] = (), lost: list[tuple] = ()) -> bytes:
+def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tuple], places: list[tuple], period: str, area: str, now: datetime, sample: bool = False, more: dict | None = None, daily: list[tuple] = (), lost: list[tuple] = (), pay: tuple | None = None) -> bytes:
     out = io.BytesIO()
     # 이용자가 적은 글이 수식이나 링크로 바뀌지 않게 한다.
     book = xlsxwriter.Workbook(out, {"in_memory": True, "strings_to_formulas": False, "strings_to_urls": False, "default_format_properties": {"font_name": FONT, "font_size": 10, "valign": "vcenter", "font_color": INK}})
@@ -32,7 +32,7 @@ def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tu
     kinds = {"text": {"indent": 1}, "wrap": {"text_wrap": True, "indent": 1}, "center": {"align": "center"}, "int": {"num_format": "#,##0", "align": "right", "indent": 1}, "won": {"num_format": '#,##0"원"', "align": "right", "indent": 1}, "pct": {"num_format": "0.0%", "align": "right", "indent": 1}, "time": {"num_format": "yyyy-mm-dd hh:mm", "align": "center"}, "day": {"num_format": "yyyy-mm-dd", "align": "center"}}
     style = {(k, odd): F(**cell, **v, **({"bg_color": MINT} if odd else {})) for k, v in kinds.items() for odd in (0, 1)}
     total = {k: F(bold=True, bg_color=YOLK, **cell, **v) for k, v in kinds.items()}
-    n, more = len(trips), more or {"reach": [], "ride": [], "bus": []}
+    n, more = len(trips), more or {"reach": [], "ride": [], "bus": [], "pay": [], "stamp": []}
 
     def sheet(name: str, widths: list[float], heading: str, wide: bool = False):
         s, last = book.add_worksheet(name), len(widths) - 1
@@ -81,6 +81,7 @@ def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tu
     ways = sheet("이동과 기능", [24, 12, 12, 4, 24, 12, 12], "이동 방법과 쓴 기능")
     when_sheet = sheet("날짜와 취향", [16, 12, 4, 20, 12, 12, 4, 12, 12], "날짜별 이용과 취향")
     entry = sheet("교통", [18, 24, 24, 12, 4, 18, 12, 12], "오는 길과 시내버스", wide=True)
+    coin = sheet("지역화폐", [12, 30, 12, 18, 4, 14, 14, 14, 12], "지역화폐를 쓸 수 있는 곳", wide=True)
     course = sheet("코스 목록", [7, 17, 10, 10, 13, 10, 13, 20, 12, 36, 36, 36], "관광 코스 목록", wide=True)
     plan = sheet("정책 참고", [22, 48, 48], "정책에 참고할 점", wide=True)
     guide = sheet("읽는 법", [22, 74], "이 보고서를 읽는 법")
@@ -169,6 +170,20 @@ def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tu
     entry.set_row(b_end, 34)
     entry.merge_range(b_end, 0, b_end, 7, (f"시내버스를 {len(more['bus'])}번 찾았고 {miss}번은 한 번에 가는 버스가 없었습니다. " if more["bus"] else "") + "공공 시간표와 노선 자료에서 찾지 못한 횟수입니다. 자료에 빠진 노선도 있으니 실제로 버스가 없는지는 따로 확인하세요.", note)
 
+    # ---- 지역화폐 ----
+    total, gap = pay or ({"all": 0, "ok": 0, "won": 0, "ok_won": 0, "region": {}}, [])
+    coin.merge_range(TOP, 0, TOP, 3, "가맹을 권할 만한 곳", h2)
+    g_end = grid(coin, TOP + 1, 0, [("지역", "center"), ("가게", "text"), ("담긴 코스", "int"), ("나눠 둔 예산(원)", "int")], [[REGIONS[g["region"]], g["name"], g["count"], g["won"]] for g in gap[:300]])
+    coin.merge_range(TOP, 5, TOP, 8, "시군별 지역화폐 되는 가게", h2)
+    areas = sorted(total["region"].items(), key=lambda x: x[1][1] / x[1][0])
+    a_end = grid(coin, TOP + 1, 5, [("지역", "center"), ("살펴본 가게", "int"), ("되는 가게", "int"), ("비율", "pct")], [[REGIONS[k], a, ok, (f"=H{f0 + i}/G{f0 + i}", ok / a)] for i, (k, (a, ok)) in enumerate(areas)])
+    marks = Counter(s["region"] for s in more.get("stamp", [])).most_common()
+    coin.merge_range(a_end + 1, 5, a_end + 1, 6, "고명 도장", h2)
+    a_end = grid(coin, a_end + 2, 5, [("지역", "center"), ("도장", "int")], [[REGIONS[k], v] for k, v in marks])
+    g_end = max(g_end, a_end) + 1
+    coin.set_row(g_end, 50)
+    coin.merge_range(g_end, 0, g_end, 8, "코스에 담겼지만 지역화폐 가맹점 목록에서 찾지 못한 음식점과 상점입니다. 이름이나 주소가 다르게 적혀 못 찾았거나, 매출이 커서 가맹할 수 없는 곳도 있으니 시군에서 먼저 확인하세요. 시장은 가게마다 달라 뺐습니다. 예산은 이용자가 나눠 둔 금액이며 실제로 쓴 돈이 아닙니다. 도장은 이용자가 직접 누른 것으로 결제를 확인한 값이 아닙니다.", note)
+
     # ---- 요약 ----
     first.set_row(4, 20); first.set_row(5, 36); first.set_row(6, 10)
     lab, val = F(font_color=SOFT, align="center", bg_color=MINT, top=2, top_color=RED), dict(font_size=20, bold=True, align="center", bg_color=MINT)
@@ -195,6 +210,8 @@ def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tu
         says.append(f"오는 길은 {ORIGINS[k]}에서 가장 많이 찾았습니다({len(more['reach'])}번 가운데 {v}번).")
     if more["bus"]:
         says.append(f"시내버스를 {len(more['bus'])}번 찾았고, {miss / len(more['bus']):.0%}는 한 번에 가는 버스가 없었습니다.")
+    if total["all"]:
+        says.append(f"코스에 담긴 음식점과 상점 {total['all']}곳 가운데 {total['ok'] / total['all']:.0%}에서 지역화폐를 쓸 수 있었습니다.")
     if n < FEW:
         says.append(f"기록이 {n}개뿐이라 전체 경향으로 보기에는 이릅니다.")
     row = 8
@@ -241,7 +258,7 @@ def build(trips: list[dict], moves: list[dict], uses: list[dict], pairs: list[tu
         ("하루 예산 가운데값", "예산을 작은 것부터 줄 세웠을 때 한가운데 값입니다."), ("이어진 동선", "코스 안에서 바로 이어지는 두 장소입니다. 횟수는 그 순서로 나온 코스의 수입니다."),
         ("길 찾기에서 본 이동 방법", "이용자가 지도에서 눌러 본 이동 방법입니다. 실제로 탄 교통수단이 아닙니다."), ("오는 길", "이용자가 고른 출발 도시와, 그곳에서 바로 오는 기차나 버스가 공공 시간표에 있었는지를 셉니다. 정확한 위치는 모으지 않습니다."), ("시내버스를 찾은 횟수", "이용자가 두 장소 사이의 버스를 찾아본 횟수입니다. 자료를 다 받지 못한 때는 세지 않습니다."), ("빠진 것", "직접 적은 장소와 현재 위치는 동선에서 뺐습니다. 통계에 보태지 않기로 한 이용자는 들어 있지 않습니다."),
         ("모으지 않는 것", "이름, 연락처, 이용자의 위치, 접속 주소, 기기 번호는 모으지 않습니다."), ("숫자 계산", "요약과 지역별 이용은 '코스 목록' 시트를 세는 수식입니다. 코스 목록을 고치면 함께 바뀝니다. '한눈에 보기' 문장은 만든 때의 값이라 바뀌지 않습니다.")]])
-    for r in range(TOP + 1, TOP + 11):
+    for r in range(TOP + 1, TOP + 12):
         guide.set_row(r, 36)
     book.close()
     return out.getvalue()

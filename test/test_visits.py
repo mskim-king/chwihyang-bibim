@@ -34,9 +34,9 @@ class Visits(unittest.TestCase):
         trips[0]["days"][0]["stops"][0]["name"] = "=1+1"
         more = admin.extra(rows); now = datetime.now(); daily = admin.by_day(trips, 30, now)
         self.assertEqual(sum(v for _, v in daily), 120); self.assertEqual(len(daily), 30)
-        data = report.build(trips, moves, uses, pairs, [("경기전", 3)], "기간", "전북 전체", datetime(2026, 12, 27), True, more, daily, admin.lost_of(more["bus"]))
+        data = report.build(trips, moves, uses, pairs, [("경기전", 3)], "기간", "전북 전체", datetime(2026, 12, 27), True, more, daily, admin.lost_of(more["bus"]), admin.pay_of(more["pay"]))
         book = openpyxl.load_workbook(io.BytesIO(data)); seen = openpyxl.load_workbook(io.BytesIO(data), data_only=True)
-        self.assertEqual(book.sheetnames, ["요약", "지역별 이용", "관광 동선", "이동과 기능", "날짜와 취향", "교통", "코스 목록", "정책 참고", "읽는 법"])
+        self.assertEqual(book.sheetnames, ["요약", "지역별 이용", "관광 동선", "이동과 기능", "날짜와 취향", "교통", "지역화폐", "코스 목록", "정책 참고", "읽는 법"])
         self.assertEqual(seen["요약"]["A6"].value, 120); self.assertIn("예시", seen["코스 목록"]["A3"].value)
         self.assertTrue(all(c.data_type != "f" for r in book["코스 목록"].iter_rows() for c in r))
         report.build([], [], [], [], [], "기간", "전주", datetime(2026, 12, 27))
@@ -73,5 +73,16 @@ class Visits(unittest.TestCase):
             box.pop("probe"); visits.secret = lambda n: "https://a.supabase.co" if n == "SUPABASE_URL" else "sb_publishable_x"; self.assertIn("비밀 키", visits.status()["detail"]); box.pop("probe")
         finally:
             visits.secret, visits.ask_store = old, olds
+    def test_local_currency(self):
+        ok = lambda x: visits.clean(json.dumps({"region": "muju", **x}))
+        self.assertEqual(ok({"type": "stamp", "phone": "010"}), {"type": "stamp", "region": "muju"})
+        good = {"type": "pay", "trip": "abcd12", "stops": [{"name": "가게", "ok": False, "won": 9000, "tel": "1"}, {"name": "나쁨", "ok": 1, "won": 1}, {"name": "나쁨", "ok": True, "won": -1}, {"name": "", "ok": True, "won": 1}]}
+        self.assertEqual(ok(good)["stops"], [{"name": "가게", "ok": False, "won": 9000}])
+        for bad in ({"type": "pay", "trip": "abcd12", "stops": []}, {"type": "pay", "trip": "!", "stops": good["stops"]}, {"type": "pay", "trip": "abcd12", "stops": "x"}): self.assertIsNone(ok(bad))
+        rows = [{**ok(good), "at": "1"}, {**ok(good), "at": "2", "stops": [{"name": "가게", "ok": False, "won": 5000}, {"name": "다른 가게", "ok": True, "won": 7000}]}]
+        total, gap = admin.pay_of(rows)  # 같은 코스를 고치면 마지막 것만 센다
+        self.assertEqual((total["all"], total["ok"], total["ok_won"]), (2, 1, 7000)); self.assertEqual(gap, [{"region": "muju", "name": "가게", "count": 1, "won": 5000}])
+        self.assertEqual(admin.refund_plan(1000, 300000, 50, 100000), {"each": 100000, "budget": 100_000_000, "spend": 300_000_000, "ratio": 3.0})
+        self.assertTrue(any("가맹점" in x[0] for x in policy.ideas(*admin.split(admin.example()), [], admin.extra(admin.example()))))
 if __name__ == "__main__":
     unittest.main()

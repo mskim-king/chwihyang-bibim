@@ -22,7 +22,7 @@ KST = timezone(timedelta(hours=9))
 REGIONS = dict(re.findall(r"^  (\w+): \{\n    name: '([^']+)'", (ROOT / "public" / "regions.js").read_text(encoding="utf-8"), re.M))
 CATS = {"eat": "먹기", "see": "구경하기", "act": "체험하기", "shop": "장보기", "rest": "쉬어 가기"}
 MODES = {"walk": "도보", "bus": "버스", "car": "자가용", "rental": "렌터카", "bike": "자전거"}
-USES = {"start": "여행 시작", "food": "맛집 찾기", "hotel": "알뜰 숙소", "thrift": "할인 정보", "ease": "휠체어·유모차 안내", "ai": "AI에게 부탁", "group": "일행 취향 맞추기", "share": "코스 보내기", "english": "영어로 보기", "access": "기차·버스로 오가기"}
+USES = {"start": "여행 시작", "food": "맛집 찾기", "hotel": "알뜰 숙소", "thrift": "할인 정보", "ease": "휠체어·유모차 안내", "ai": "AI에게 부탁", "group": "일행 취향 맞추기", "share": "코스 보내기", "english": "영어로 보기", "access": "기차·버스로 오가기", "money": "지역화폐 충전 안내", "left": "남은 지역화폐 쓰기"}
 ORIGINS = dict(re.findall(r"^  (\w+): \{ name: '([^']+)', train", (ROOT / "public" / "access.js").read_text(encoding="utf-8"), re.M))
 RIDES = {"train": "기차", "exp": "고속버스", "sub": "시외버스"}
 PER_VISIT, PER_DAY, MAX_BYTES = 300, 20000, 20_000_000
@@ -59,6 +59,8 @@ def clean(raw) -> dict | None:
     if kind == "ride":  # 고른 기차나 버스와 도착 시각대
         hour = x.get("hour")
         return {**out, "from": x["from"], "kind": x["kind"], "hour": hour} if x.get("from") in ORIGINS and x.get("kind") in RIDES and isinstance(hour, int) and not isinstance(hour, bool) and 0 <= hour < 24 else None
+    if kind == "stamp":  # 지역화폐를 썼다고 이용자가 직접 누른 도장
+        return out
     if kind == "bus":  # 두 곳 사이에 한 번에 가는 시내버스가 있었는지
         a, b = word(x.get("from")), word(x.get("to"))
         return {**out, "from": a, "to": b, "found": x["found"]} if a and b and isinstance(x.get("found"), bool) else None
@@ -69,6 +71,12 @@ def clean(raw) -> dict | None:
     if kind == "move":
         a, b = word(x.get("from")), word(x.get("to"))
         return {**out, "from": a, "to": b, "mode": x["mode"]} if a and b and x.get("mode") in MODES else None
+    if kind == "pay":  # 코스에 담긴 가게가 지역화폐 가맹점 목록에 있었는지와 나눠 둔 예산
+        if not isinstance(x.get("stops"), list):
+            return None
+        stops = [{"name": word(s.get("name")), "ok": s["ok"], "won": s["won"]} for s in x["stops"][:40] if isinstance(s, dict) and isinstance(s.get("ok"), bool) and isinstance(s.get("won"), int) and not isinstance(s["won"], bool) and 0 <= s["won"] <= 2_000_000]
+        stops = [s for s in stops if s["name"]]
+        return {**out, "stops": stops} if stops else None
     if kind != "trip" or x.get("stay") not in (1, 2, 3) or not isinstance(x.get("days"), list):
         return None
     days = []

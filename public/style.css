@@ -185,8 +185,11 @@ textarea { width: 100%; border: 2px solid var(--line); border-radius: 14px; padd
 .load.big { flex-direction: column; gap: 18px; color: var(--ink); font-size: 19px; font-weight: 700; text-align: center; }
 .load.big .bowl { width: 132px; height: 132px; }
 .map > .load { flex-direction: column; }
-.bowl .dish { animation: garnish 3.6s linear infinite; }
+.bowl:not(.still) .dish { animation: garnish 3.6s linear infinite; }
 .bowl .t0 { fill: #D9381E; } .bowl .t1 { fill: #F08A3C; animation-delay: -.6s; } .bowl .t2 { fill: #FFC531; animation-delay: -1.2s; } .bowl .t3 { fill: #4E9A6A; animation-delay: -1.8s; } .bowl .t4 { fill: #8C5A3C; animation-delay: -2.4s; } .bowl .t5 { fill: #A8D08D; animation-delay: -3s; }
+.pot { display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 14px; align-items: center; } .pot .bowl { width: 112px; height: 112px; display: block; }
+.put { display: flex; gap: 8px; } .put input { flex: 1; }
+.won { font-size: 26px; font-weight: 800; }
 @keyframes garnish { 0%, 12% { fill: #D9381E; } 17%, 29% { fill: #F08A3C; } 34%, 46% { fill: #FFC531; } 51%, 62% { fill: #4E9A6A; } 67%, 79% { fill: #8C5A3C; } 84%, 95% { fill: #A8D08D; } 100% { fill: #D9381E; } }
 .cover { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px; background: rgb(191 224 214 / .96); text-align: center; }
 .cover p { max-width: 320px; color: var(--soft); }

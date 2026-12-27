@@ -46,7 +46,7 @@ let ui = { leg: 0, mode: null, real: null, focus: false, here: null, ticket: 0, 
 
 const regionOfDay = (d) => (d === 2 ? st.near : st.region);
 const set = (patch, focus) => { Object.assign(st, patch); save(); draw(focus); };
-function goStep(step) { st.step = step; save(); draw(true); window.scrollTo(0, 0); }
+function goStep(step) { st.step = step; save(); draw(true); toTop(); }
 
 async function loadSpots(region) {
   if (!spotsBy[region]) spotsBy[region] = await call(`/api/spots?region=${region}`);
@@ -386,7 +386,7 @@ function foodSheet(p) {
         const hour = Math.min(22, Number((day.at(-1)?.time || '08:00').slice(0, 2)) + 2);
         day.push({ cat: p.cat, time: `${String(hour).padStart(2, '0')}:00`, spot: p }); done(`추가했어요: ${p.name}`, day.length - 1);
       } }, '일정에 추가')],
-    config.kakaoKey && p.lat && h('button', { class: 'small', onclick: () => { f.focus = p; $sheet.close(); draw(); window.scrollTo(0, 0); } }, '지도에서 보기'));
+    config.kakaoKey && p.lat && h('button', { class: 'small', onclick: () => { f.focus = p; $sheet.close(); draw(); toTop(); } }, '지도에서 보기'));
 }
 async function foodMap(f, places) {
   try {
@@ -568,6 +568,16 @@ function checkView() {
   return [top('공공데이터 연결 점검', () => { location.hash = ''; }), h('main', { class: 'body' }, h('p', {}, `인증키: ${config.hasDataKey ? '들어 있음' : '없음 (설정 이름: DATA_GO_KR_KEY)'}`, h('br'), `카카오맵 키: ${config.kakaoKey ? '들어 있음' : '없음 (설정 이름: KAKAO_JS_KEY)'}`, h('br'), `블로그 후기 키: ${config.hasReviewKey ? '들어 있음' : '없음 (설정 이름: KAKAO_REST_KEY)'}`), list, h('div', { class: 'end' }, h('button', { class: 'go', onclick: () => { list.replaceChildren(h('li', {}, '다시 확인하고 있어요')); run(); } }, '다시 점검')))];
 }
 
+// 스크롤은 body 가 맡는다. 새 화면에서 아래에 내용이 더 있으면 한 번 스크롤할 때까지 알려 준다.
+const $page = document.body, $down = document.getElementById('down');
+let moved = false;
+function hint() { $down.hidden = moved || Boolean($app.querySelector('.dock')) || $page.scrollHeight - $page.clientHeight - $page.scrollTop < 60; }
+function toTop() { $page.scrollTo(0, 0); moved = false; requestAnimationFrame(hint); }
+$page.addEventListener('scroll', () => { if ($page.scrollTop > 40) moved = true; hint(); }, { passive: true });
+$down.addEventListener('click', () => $page.scrollBy({ top: $page.clientHeight * .7, behavior: 'smooth' }));
+new ResizeObserver(hint).observe($app);
+window.addEventListener('resize', hint);
+
 const VIEWS = { region: regionView, days: daysView, taste: tasteView, plan: planView, map: mapView, food: foodView, browse: browseView, spend: spendView };
 function draw(focus) {
   ui.ticket++;
@@ -575,7 +585,7 @@ function draw(focus) {
   $app.replaceChildren(...view().flat(Infinity).filter(Boolean));
   if (focus) $app.querySelector(typeof focus === 'string' ? focus : 'h1')?.focus({ preventScroll: focus !== true });
 }
-window.addEventListener('hashchange', () => { draw(true); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { draw(true); toTop(); });
 
 try { config = await call('/api/config'); } catch {}
 if (st.plan) { await Promise.all([...new Set(st.plan.map((_, d) => regionOfDay(d)))].map(loadSpots)).catch(() => {}); loadBenefits(); }

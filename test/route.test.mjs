@@ -28,6 +28,9 @@ test('자동차 길: 거리, 시간, 통행료, 길 모양, 안내를 준다', a
   assert.equal(body.steps[1].text, '시험사거리, 우회전');
   const n = asked.length; await get(`/api/route?from=${A}&to=${B}&mode=car`); assert.equal(asked.length, n); // 잠깐은 다시 묻지 않는다.
 });
+test('앞길이 통제된 곳은 통제를 알리며 길을 찾는다', async () => {
+  const { body } = await get(`/api/route?from=35.815000,127.111000&to=${B}&mode=car`); assert.equal(body.closed, true); assert.equal(body.m, 5400);
+});
 test('걷는 길: 들를 곳을 지나고, 편한 길은 따로 묻는다', async () => {
   const via = '35.818000,127.152000_35.820000,127.155000', { body } = await get(`/api/route?from=${A}&to=${B}&mode=walk&via=${via}`);
   assert.equal(asked.at(-1).via_x, '127.152,127.155'); assert.equal(asked.at(-1).route_mode, 'BROAD_FIRST');

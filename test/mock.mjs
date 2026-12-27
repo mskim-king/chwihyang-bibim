@@ -29,6 +29,7 @@ export const mock = http.createServer((req, res) => {
     if (p === '/v1/directions') {
       const [[x1, y1], [x2, y2]] = [q.get('origin'), q.get('destination')].map((v) => v.split(',').map(Number));
       if (x1 === x2) return json({ routes: [{ result_code: 104, result_msg: '출발지와 도착지가 5 m 이내' }] });
+      if (x1 === 127.111 && q.get('roadevent') !== '1') return json({ routes: [{ result_code: 105, result_msg: '시작 지점 주변의 도로에 유고 정보(교통 장애)가 있음' }] });
       return json({ routes: [{ result_code: 0, result_msg: '길찾기 성공', summary: { distance: 5400, duration: 840, fare: { taxi: 7900, toll: 1200 } }, sections: [{ roads: [{ vertexes: [x1, y1, x1, y2] }, { vertexes: [x1, y2, x2, y2] }], guides: [{ name: '', guidance: '출발지', distance: 0 }, { name: '시험사거리', guidance: '우회전', distance: 320 }] }] }] });
     }
     const n = (k) => Number(q.get(k)), all = [[n('start_x'), n('start_y')], ...(q.get('via_x') ? q.get('via_x').split(',').map((x, i) => [Number(x), Number(q.get('via_y').split(',')[i])]) : []), [n('end_x'), n('end_y')]];

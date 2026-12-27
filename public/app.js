@@ -655,7 +655,7 @@ async function legPanel(panel, { from, to }, mode) {
       const r = await askRoute(a, b, 'car');
       if (stale()) return;
       road = { path: r.path, color: '#2468C8' };
-      head = [ui.shop && h('p', {}, h('b', {}, `${a.name} → ${b.name}`)), h('p', {}, h('b', {}, minText(Math.max(1, Math.round(r.sec / 60)))), `, ${kmText(r.m / 1000)}`, r.toll ? `, 통행료 ${won(r.toll)}` : ''), h('p', { class: 'soft' }, `지금 교통 상황 기준이에요.${r.taxi && !ui.shop ? ` 택시를 타면 약 ${won(r.taxi)}이에요.` : ''}`), steps(r.steps, '운전 길 안내', '운전 중에는 화면을 보지 말고, 출발하기 전에 살펴보세요.'), h('p', { class: 'src' }, '길 자료: 카카오모빌리티'),
+      head = [ui.shop && h('p', {}, h('b', {}, `${a.name} → ${b.name}`)), h('p', {}, h('b', {}, minText(Math.max(1, Math.round(r.sec / 60)))), `, ${kmText(r.m / 1000)}`, r.toll ? `, 통행료 ${won(r.toll)}` : ''), h('p', { class: 'soft' }, `지금 교통 상황 기준이에요.${r.taxi && !ui.shop ? ` 택시를 타면 약 ${won(r.taxi)}이에요.` : ''}`), r.closed && h('p', { class: 'note warn' }, '출발지나 도착지 앞길이 차 없는 거리이거나 통제 중이에요. 가까운 주차장에 세우고 걸어가세요.'), steps(r.steps, '운전 길 안내', '운전 중에는 화면을 보지 말고, 출발하기 전에 살펴보세요.'), h('p', { class: 'src' }, '길 자료: 카카오모빌리티'),
         ui.shop && h('button', { class: 'small', onclick: () => { ui.shop = null; draw(); } }, `${from.name} → ${to.name} 길 보기`)];
       showPins([], road);
     } catch (err) { if (stale()) return; head = [guess, h('p', { class: 'soft' }, `${err.message}. 직선거리로 어림한 값이에요.`)]; }

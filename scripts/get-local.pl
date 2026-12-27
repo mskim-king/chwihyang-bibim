@@ -45,9 +45,9 @@ sub ask {
   stop($why);
 }
 
-my (%rows, %seen); my ($read, $noaddr, $asof, $total) = (0, 0, '', 0);
+my (%rows, %seen); my $away = 0; my ($read, $noaddr, $asof, $total) = (0, 0, '', 0);
 for my $g (@REGIONS) {
-  my ($id, $name, @codes) = @$g; $rows{$id} = []; print "$name 받는 중";
+  my ($id, $name, @codes) = @$g; my $city = $name . ($codes[0] < 700 ? '시' : '군'); $rows{$id} = []; print "$name 받는 중";
   # 전북은 2024년에 지역코드가 45 에서 52 로 바뀌어 둘 다 찾는다.
   for my $code (map { ("52$_", "45$_") } @codes) {
     my $got = 0;
@@ -59,6 +59,8 @@ for my $g (@REGIONS) {
         $asof = $r->{crtr_ymd} if ($r->{crtr_ymd} // '') gt $asof;
         next if ($r->{bzmn_stts} // '') ne '' && $r->{bzmn_stts} ne '01'; # 문 닫은 가게는 뺀다.
         my $shop = $r->{frcs_nm} // ''; $shop =~ s/^\s+|\s+$//g;
+        # 원본에는 다른 시도 가게나 온라인 업체의 본사 주소도 섞여 있어, 그 시군 주소만 남긴다.
+        if (index($r->{frcs_addr} // '', $city) < 0) { $away++; next }
         # 앱에서 비교할 때 쓰는 이름과 도로명, 건물번호만 남긴다.
         my ($road, $no) = ($r->{frcs_addr} // '') =~ /([가-힣0-9]+(?:대로|로|길))\s*([0-9]+(?:-[0-9]+)?)/;
         if ($shop eq '' || !$road) { $noaddr++; next }
@@ -83,5 +85,6 @@ print $f JSON::PP->new->canonical->utf8->encode({ asOf => $asof, regions => join
 rename "$OUT.tmp", $OUT or stop("파일을 저장하지 못했어요: $OUT");
 printf "\n다 받았어요. 전북 %d곳, 기준일 %s, %.1fMB\n저장한 곳: %s\n", $total, $asof, (-s $OUT) / 1048576, $OUT;
 print "도로명주소가 없어 뺀 곳: $noaddr\n" if $noaddr;
+print "다른 지역 주소라 뺀 곳: $away\n" if $away;
 print "이 파일(local.json)을 채팅에 첨부해 주세요.\n";
 system('open', '-R', $OUT) if $^O eq 'darwin' && !$ENV{BIBIM_API};

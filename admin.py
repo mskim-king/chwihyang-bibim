@@ -134,7 +134,7 @@ def table(df: pd.DataFrame, name: str, key: str, height: int = 400) -> None:
 
 
 def show() -> None:
-    st.markdown("<style>header[data-testid='stHeader'], footer { display: none; } .stApp { background: #FFFFFF; } h1 { font-size: 30px !important; } h2, h3 { font-size: 22px !important; } .block-container { max-width: 1120px; padding-top: 28px; }</style>", unsafe_allow_html=True)
+    st.markdown("<style>header[data-testid='stHeader'], footer { display: none; } h1 { font-size: 30px !important; } h2, h3 { font-size: 22px !important; } .block-container { max-width: 1120px; padding-top: 28px; }</style>", unsafe_allow_html=True)
     st.title("취향비빔 이용 분석")
     if not login():
         return
@@ -170,7 +170,7 @@ def show() -> None:
 
     st.subheader("지역별 이용")
     table(pd.DataFrame([{"지역": name, "출발한 코스": len(mine := [t for t in everyone if t["region"] == k]), "옆 동네로 들름": sum(t.get("near") == k for t in everyone), "하룻밤 이상": sum(t["stay"] > 1 for t in mine), "휠체어·유모차": sum(t["easy"] for t in mine),
-                         "하루 예산 평균(원)": round(sum(t["budget"] or 0 for t in mine) / len(mine)) if mine else None} for k, name in REGIONS.items()]).sort_values("출발한 코스", ascending=False), "지역별_이용", "d1", 530)
+                         "하루 예산 평균": f"{round(sum(t['budget'] or 0 for t in mine) / len(mine)):,}" if mine else "-"} for k, name in REGIONS.items()]).sort_values("출발한 코스", ascending=False), "지역별_이용", "d1", 530)
 
     pairs = steps_of(trips, region)
     st.subheader("관광 동선")

@@ -1084,7 +1084,7 @@ function moneyView() {
         x.over && h('span', {}, `한 달에 살 수 있는 ${x.lo.limit}만 원까지만 넣었어요.`), x.lo.closed && h('span', {}, '여행 날에는 아직 새로 살 수 없어요. 미리 확인하세요.'),
         h('span', { class: 'soft' }, `'${x.lo.app}' 앱에서 충전해요. ${r.name}에서만 쓸 수 있어요.`)); }),
     total > 0 && list.length > 1 && h('p', {}, h('b', {}, `모두 더해 약 ${won(total)} 아껴요.`)),
-    h('p', { class: 'soft' }, '한 사람 기준이고, 나눠 둔 예산으로 어림한 금액이에요. 남지 않게 적게 잡았으니 모자라면 그때 더 충전하세요.'),
+    h('p', { class: 'soft' }, '한 사람 기준이고, 나눠 둔 예산으로 어림한 금액이에요. 음식점과 상점만 넣고 적게 잡았으니 모자라면 그때 더 충전하세요.'),
     h('button', { class: 'small', onclick: () => openThrift() }, '앱 깔고 충전하는 방법'),
     leftBox(), stampBox(), refundBox(),
     list.some((x) => x.lo.rate) && h('p', { class: 'src' }, `할인율은 ${CHECKED}에 시군 발표 보도로 확인했어요. 예산이 떨어지면 일찍 끝날 수 있어요.`))];

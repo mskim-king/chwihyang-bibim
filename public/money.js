@@ -6,12 +6,12 @@ const MARKET = /시장|상점가|아케이드/;
 export const isMarket = (p) => MARKET.test(p.name);
 export const isShop = (p, cat) => (p.type ? ['38', '39'].includes(String(p.type)) : ['eat', 'shop'].includes(cat)) && !isMarket(p);
 
-// 시군별로 미리 충전할 돈. 가맹점 목록에 있는 곳의 예산만 더하고, 남지 않게 천 원 아래는 버린다.
+// 시군별로 미리 충전할 돈. 가맹점 목록에 있는 음식점과 상점의 예산만 더하고, 남지 않게 천 원 아래는 버린다.
 export function charges(days, { regionOf, cash, usable, info }) {
   const by = new Map();
   days.forEach((day, d) => {
     const region = regionOf(d), x = by.get(region) || by.set(region, { region, d, stops: [], sum: 0 }).get(region);
-    day.forEach((stop) => { if (!stop.spot.desk && usable(stop.spot)) { const won = cash(d, stop.cat); x.stops.push({ name: stop.spot.name, won }); x.sum += won; } });
+    day.forEach((stop) => { if (!stop.spot.desk && isShop(stop.spot, stop.cat) && usable(stop.spot)) { const won = cash(d, stop.cat); x.stops.push({ name: stop.spot.name, won }); x.sum += won; } });
   });
   return [...by.values()].map((x) => {
     const lo = info(x.region, x.d), whole = Math.floor(x.sum / 1000) * 1000, cap = lo.limit ? lo.limit * 10000 : Infinity, load = Math.min(whole, cap);

@@ -7,6 +7,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -116,7 +117,7 @@ def record(raw) -> bool:
 
 
 def store() -> tuple[str, str]:
-    url, key = secret("SUPABASE_URL").rstrip("/"), secret("SUPABASE_KEY")
+    url, key = re.sub(r"/(rest/v1/?)?$", "", secret("SUPABASE_URL").strip()), secret("SUPABASE_KEY").strip()  # 뒤에 /rest/v1 이 붙은 주소도 받는다.
     return (url, key) if re.fullmatch(r"https?://[\w.:-]+", url) and key else ("", "")
 
 
@@ -128,6 +129,33 @@ def ask_store(url: str, key: str, query: str, data=None):
     with urllib.request.urlopen(request, timeout=10) as res:
         text = res.read()
     return json.loads(text) if text else None
+
+
+WHY = {401: "비밀 키가 맞지 않습니다", 403: "표를 읽고 쓸 권한이 없습니다. grant 줄까지 실행했는지 보세요", 404: "visits 표가 없습니다. SQL을 실행했는지 보세요"}
+
+
+def status() -> dict:
+    """외부 저장소 연결 상태. 주소와 키, 기록 내용은 넣지 않는다. 1분 동안 같은 답을 준다."""
+    box, now = shared(), time.time()
+    if box.get("probe") and now - box["probe"][0] < 60:
+        return box["probe"][1]
+    url, key = store()
+    if not url:
+        half = secret("SUPABASE_URL") or secret("SUPABASE_KEY")
+        out = {"ok": False, "detail": "SUPABASE_URL 이나 SUPABASE_KEY 가 빠졌거나 모양이 다릅니다" if half else "연결하지 않음. 앱 안의 파일에 적고 있습니다"}
+    elif not key.startswith(("sb_secret_", "eyJ")):
+        out = {"ok": False, "detail": "비밀 키가 아닙니다. sb_secret_ 로 시작하는 키를 넣으세요"}
+    else:
+        try:
+            got = ask_store(url, key, "?select=at&order=id.desc&limit=1")
+            last = f"마지막 저장 {datetime.fromisoformat(got[0]['at']).astimezone(KST):%m월 %d일 %H:%M:%S}" if got else "아직 저장한 기록 없음"
+            out = {"ok": not box["failed"], "detail": f"읽기는 되지만 적지 못했습니다 ({box['failed']})" if box["failed"] else f"연결됨, {last}"}
+        except urllib.error.HTTPError as e:
+            out = {"ok": False, "detail": WHY.get(e.code, f"오류 {e.code}")}
+        except (OSError, ValueError, KeyError, TypeError):
+            out = {"ok": False, "detail": "저장소가 답하지 않습니다. 주소가 맞는지, 프로젝트가 멈추지 않았는지 보세요"}
+    box["probe"] = (now, out)
+    return out
 
 
 def send(url: str, key: str, row: dict) -> None:

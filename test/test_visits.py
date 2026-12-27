@@ -59,5 +59,19 @@ class Visits(unittest.TestCase):
                 self.assertEqual(visits.dump(visits.load()[0]), visits.dump(rows))
             finally:
                 visits.FILE = old
+    def test_store_address_and_status(self):
+        old, olds = visits.secret, visits.ask_store
+        try:
+            for raw in ("https://a.supabase.co", "https://a.supabase.co/", "https://a.supabase.co/rest/v1/", " https://a.supabase.co/rest/v1"):
+                visits.secret = lambda n, raw=raw: raw if n == "SUPABASE_URL" else "sb_secret_x"
+                self.assertEqual(visits.store()[0], "https://a.supabase.co")
+            box = visits.shared()
+            box["failed"] = ""; box.pop("probe", None); visits.ask_store = lambda *a: [{"at": "2026-12-27T12:00:00+00:00"}]
+            self.assertEqual(visits.status(), {"ok": True, "detail": "연결됨, 마지막 저장 12월 27일 21:00:00"})
+            box.pop("probe"); visits.ask_store = lambda *a: (_ for _ in ()).throw(visits.urllib.error.HTTPError("https://a.supabase.co", 404, "", {}, None))
+            got = visits.status(); self.assertFalse(got["ok"]); self.assertIn("SQL", got["detail"]); self.assertNotIn("sb_secret_x", str(got))
+            box.pop("probe"); visits.secret = lambda n: "https://a.supabase.co" if n == "SUPABASE_URL" else "sb_publishable_x"; self.assertIn("비밀 키", visits.status()["detail"]); box.pop("probe")
+        finally:
+            visits.secret, visits.ask_store = old, olds
 if __name__ == "__main__":
     unittest.main()

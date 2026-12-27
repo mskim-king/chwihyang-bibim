@@ -143,7 +143,10 @@ def ask(base: str, request: dict) -> dict:
     data = body.encode() if method == "POST" and isinstance(body, str) else (b"" if method == "POST" else None)
     try:
         with urllib.request.urlopen(urllib.request.Request(base + path, data=data, method=method), timeout=180) as res:
-            return {"ok": True, "body": json.load(res)}
+            got = json.load(res)
+        if path == "/api/check":  # 이용 기록 저장소는 파이썬이 다루므로 여기서 덧붙인다.
+            got["items"].append({"name": "이용 기록 저장소 (Supabase)", "optional": True, "needsData": False, "saved": "", **visits.status()})
+        return {"ok": True, "body": got}
     except urllib.error.HTTPError as e:
         try:
             return {"ok": False, "body": json.load(e)}

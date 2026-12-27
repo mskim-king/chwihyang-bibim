@@ -127,3 +127,9 @@ test('카카오 장소 검색 허가: 키가 없으면 거절하고 지도와 �
 test('화면 코드에 카카오맵으로 나가는 링크가 없다', () => {
   for (const f of ['app.js', 'kakaomap.js']) assert.ok(!/map\.kakao\.com\/link|place_url/.test(fs.readFileSync(new URL(`../public/${f}`, import.meta.url), 'utf8')), f);
 });
+test('인기 순위를 아직 신청하지 않았으면 이유를 알려 주고 장소는 그대로 준다', async () => {
+  process.env.MOCK_NO_HUB = '1';
+  const { body } = await json('/api/spots?region=gunsan'); assert.equal(body.source, 'live'); assert.equal(body.popular, null); assert.ok(body.spots.length > 0);
+  const { popularOf } = await import('../lib/popular.mjs'); assert.match((await popularOf('gunsan')).note, /승인 직후/);
+  delete process.env.MOCK_NO_HUB;
+});

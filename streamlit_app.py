@@ -6,11 +6,13 @@
 import atexit
 import base64
 import hashlib
+import importlib
 import json
 import os
 import re
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -23,10 +25,28 @@ import nodejs_wheel
 import streamlit as st
 import streamlit.components.v1 as components
 
+import visits  # 아래 셋이 이 파일을 쓰므로 먼저 읽는다.
+import policy
+import report
 import admin
-import visits
 
 ROOT = Path(__file__).resolve().parent
+
+
+def refresh() -> None:
+    """깃허브에서 새 코드를 받아도 이미 읽어 둔 파이썬 파일은 예전 그대로일 수 있다. 바뀌었으면 다시 읽는다."""
+    parts = [visits, policy, report, admin]
+    mark = hashlib.sha256(b"".join(Path(m.__file__).read_bytes() for m in parts)).hexdigest()
+    if getattr(sys, "bibim_mark", "") == mark:
+        return
+    with sys.__dict__.setdefault("bibim_lock", threading.Lock()):
+        if getattr(sys, "bibim_mark", "") != mark:
+            for m in parts:
+                importlib.reload(m)
+            sys.bibim_mark = mark
+
+
+refresh()
 NODE = Path(nodejs_wheel.__file__).parent / ("node.exe" if os.name == "nt" else "bin/node")
 KEYS = ("DATA_GO_KR_KEY", "KAKAO_JS_KEY", "KAKAO_REST_KEY", "KAKAO_DAILY_LIMIT", "KAKAO_MONTHLY_LIMIT", "GEMINI_API_KEY", "AI_KEY", "AI_URL", "AI_MODEL", "AI_DAILY_LIMIT")
 LIVE = ("onnuri", "local", "parking", "rental")

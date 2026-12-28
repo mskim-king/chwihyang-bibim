@@ -9,7 +9,7 @@ import { charges, onTheWay, refundOf, stamps, stamp, isShop, FULL } from './mone
 import { ORIGINS, GATES, VIA } from './access.js';
 import { showMap, setPins, showPlaces, searchPlaces } from './kakaomap.js';
 import { samePlace } from './same.js';
-import { CHECKED, LINKS, PASS_SPOTS, PASS_MORE, STAY_DEALS, TOUR_CARD, REFUND, localOf, onnuriOf, passOf, passAdvice, cardPaused } from './deals.js';
+import { CHECKED, RATE_CHECKED, LINKS, PASS_SPOTS, PASS_MORE, STAY_DEALS, TOUR_CARD, REFUND, localOf, onnuriOf, passOf, passAdvice, cardPaused } from './deals.js';
 import { buildDay, candidates, splitBudget, estimate, distanceKm, sightsOnWay, hop, retime, blend, groupSlots, matches } from './plan.js';
 import { EASE_CHECKED, RENTS, desksOf, CALL_CENTER, CALL_TAXI } from './ease.js';
 import { track, tracking, setTracking } from './track.js';
@@ -1150,7 +1150,7 @@ function moneyView() {
     h('p', { class: 'soft' }, '한 사람 기준이고, 나눠 둔 예산으로 어림한 금액이에요. 음식점과 상점만 넣고 적게 잡았으니 모자라면 그때 더 충전하세요.'),
     h('button', { class: 'small', onclick: () => openThrift() }, '앱 깔고 충전하는 방법'),
     leftBox(), stampBox(), refundBox(),
-    list.some((x) => x.lo.rate) && h('p', { class: 'src' }, `할인율은 ${CHECKED}에 시군 발표 보도로 확인했어요. 예산이 떨어지면 일찍 끝날 수 있어요.`))];
+    list.some((x) => x.lo.rate) && h('p', { class: 'src' }, `할인율은 ${RATE_CHECKED}에 시군 발표 보도로 확인했어요. 예산이 떨어지면 일찍 끝날 수 있어요.`))];
 }
 // 남은 돈 쓰기
 function leftBox() {

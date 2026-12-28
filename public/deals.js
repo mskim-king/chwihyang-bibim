@@ -1,25 +1,27 @@
 // 알뜰 여행 안내에 쓰는 할인 정보. 공개 API 가 없어 공식 안내와 보도를 사람이 확인해 적었다.
 // 해가 바뀌거나 할인율이 바뀌면 이 파일만 고치면 된다. 확인하지 못한 값은 null 로 두고 화면에서 "앱에서 확인"이라고 알린다.
 import { nameKey } from './same.js';
-export const CHECKED = '2026-12-27';
+export const CHECKED = '2026-12-27', RATE_CHECKED = '2026-12-28'; // RATE_CHECKED: 지역화폐 할인율만 다시 확인한 날
 
 const CHAK = '지역상품권 chak', HOME = '고향사랑페이';
+// 시군의 발표를 아직 찾지 못한 해. 정부 기준은 확정된 할인율이 아니므로 rate 는 비워 두어 아끼는 돈을 셈하지 않는다. 발표되면 rate 와 limit 를 적고 how 를 바꾼다.
+const WAIT = (base) => `2027년 할인율 발표를 아직 확인하지 못했어요(2026년 12월 28일 기준). 정부 기준은 ${base}%지만 다를 수 있으니 앱에서 확인하세요`;
 // rate: 할인·적립을 더한 비율(%). limit: 한 달 구매 한도(만 원). 해마다 다르므로 연도별로 적는다.
 export const LOCAL = {
   jeonju: { name: '전주사랑상품권', app: '전주사랑상품권', 2026: { rate: 10, limit: 30 }, 2027: { rate: 11, limit: 20, how: '충전할 때 1%, 결제하면 10%를 돌려받아요' } },
   iksan: { name: '익산 다이로움', app: '익산 다이로움', 2026: { rate: 10, limit: 60 }, 2027: { rate: 13, limit: 50, how: '예산이 떨어지면 할인이 끝나요' } },
   gunsan: { name: '군산사랑상품권', app: CHAK, 2026: { rate: 10 }, 2027: { rate: 11, limit: 50, how: '2027년분은 1월 4일부터 팔아요', from: '2027-01-04' } },
-  jeongeup: { name: '정읍사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
+  jeongeup: { name: '정읍사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: null, how: WAIT(14) } },
   namwon: { name: '남원사랑상품권', app: CHAK, 2026: { rate: 12, how: '살 때 10% 할인, 결제하면 2%를 돌려받아요' }, 2027: { rate: 14, how: '살 때 10% 할인, 결제하면 4%를 돌려받아요' } },
-  gimje: { name: '김제사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
-  wanju: { name: '완주사랑상품권', app: CHAK, 2026: { rate: 10, how: '2026년 11월 전북도 발표 기준이에요' } },
-  jinan: { name: '진안고원행복상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
+  gimje: { name: '김제사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: null, how: WAIT(14) } },
+  wanju: { name: '완주사랑상품권', app: CHAK, 2026: { rate: 10, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: null, how: WAIT(13) } },
+  jinan: { name: '진안고원행복상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: null, how: WAIT(14) } },
   muju: { name: '무주사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: 15, limit: 100, how: '살 때 바로 15%를 깎아 줘요' } },
   jangsu: { name: '장수사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: 14 } },
-  imsil: { name: '임실사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
-  sunchang: { name: '순창사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
-  gochang: { name: '고창사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
-  buan: { name: '부안사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' } },
+  imsil: { name: '임실사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: null, how: WAIT(14) } },
+  sunchang: { name: '순창사랑상품권', app: CHAK, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: null, how: WAIT(14) } },
+  gochang: { name: '고창사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: 14, limit: 70, how: '카드로 충전할 때 10% 할인, 결제하면 4%를 돌려받아요. 종이 상품권은 10%예요' } },
+  buan: { name: '부안사랑상품권', app: HOME, 2026: { rate: 12, how: '2026년 11월 전북도 발표 기준이에요' }, 2027: { rate: null, how: WAIT(14) } },
 };
 export function localOf(region, date) {
   const x = LOCAL[region], y = x[date.slice(0, 4)];

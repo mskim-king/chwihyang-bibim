@@ -133,7 +133,9 @@ body::-webkit-scrollbar-track, dialog::-webkit-scrollbar-track { background: tra
 body::-webkit-scrollbar-thumb, dialog::-webkit-scrollbar-thumb { background: #6E8A83; border: 2px solid transparent; border-radius: 6px; background-clip: padding-box; }
 .down { position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-height: 44px; padding: 0 18px; border: 2px solid #fff; border-radius: 22px; background: var(--ink); color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 3px 12px rgb(29 42 68 / .35); z-index: 5; }
 .down[hidden] { display: none; }
-@media (max-width: 760px) { .in-streamlit .down { bottom: calc(60px + env(safe-area-inset-bottom)); } }
+.undo { position: fixed; left: 50%; bottom: calc(72px + env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 32px); padding: 6px 6px 6px 16px; border-radius: 16px; background: var(--ink); color: #fff; font-size: 15px; box-shadow: 0 3px 12px rgb(29 42 68 / .35); z-index: 6; }
+.undo button { flex: none; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: #fff; color: var(--ink); font: inherit; font-weight: 700; }
+@media (max-width: 760px) { .in-streamlit .down { bottom: calc(60px + env(safe-area-inset-bottom)); } .in-streamlit .undo { bottom: calc(116px + env(safe-area-inset-bottom)); } }
 
 /* 알뜰 여행 안내 */
 .tag.pass { background: #E3E9F5; color: #2B4A8B; }

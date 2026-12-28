@@ -153,7 +153,8 @@ const sendJson = (res, code, data) => send(res, code, 'application/json', JSON.s
 
 export const server = http.createServer(async (req, res) => {
   try {
-    const url = new URL(req.url, 'http://local');
+    let url;
+    try { url = new URL(`http://local${req.url}`); } catch { throw new BadInput('주소가 올바르지 않습니다'); }
     if (url.pathname.startsWith('/api/')) {
       const run = api[`${req.method} ${url.pathname}`];
       if (!run) return sendJson(res, 404, { error: '없는 주소입니다' });
